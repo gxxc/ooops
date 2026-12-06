@@ -1,0 +1,8 @@
+## 检查事件与节点归属
+
+```bash
+kubectl get pod demo -o wide
+kubectl describe pod demo
+```
+
+核对 `NODE` 是否为空，再从描述的 `Events` 区域找到最近一次失败的原因。
