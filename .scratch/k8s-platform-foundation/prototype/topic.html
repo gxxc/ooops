@@ -2,82 +2,72 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>PROTOTYPE · 专题三视图</title>
+<title>PROTOTYPE · 专题三视图 + 终端</title>
 <link rel="stylesheet" href="tokens.css">
 <style>
 .topbar{display:flex;align-items:center;gap:12px;padding:9px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-.brand{font-family:var(--mono);font-weight:700;letter-spacing:.6px}
+.brand{font-family:var(--mono);font-weight:700;letter-spacing:.6px;text-decoration:none;color:var(--fg)}
 .brand i{color:var(--accent);font-style:normal}
-.crumbs{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--fg-3)}
-.crumbs b{color:var(--fg-2);font-weight:500}
-.tabbar{display:flex;gap:2px;border-bottom:1px solid var(--line);padding:0 16px;background:var(--panel)}
+.crumbs{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--fg-3);min-width:0}
+.crumbs b{color:var(--fg-2);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabbar{display:flex;gap:2px;border-bottom:1px solid var(--line);padding:0 16px;background:var(--panel);align-items:center}
 .tabbar button{border:0;background:transparent;padding:9px 14px;color:var(--fg-2);border-bottom:2px solid transparent}
 .tabbar button.on{color:var(--fg);border-bottom-color:var(--accent);font-weight:600}
 .tabbar button:hover{color:var(--fg)}
+.tabbar .sp{flex:1}
+.tabbar .term-tab{font-family:var(--mono);font-size:12.5px}
+.tabbar .term-tab::before{content:'$ ';color:var(--accent)}
 
-/* ---------- A: 单栏长文 + 右侧锚点目录 ---------- */
-.A{display:grid;grid-template-rows:auto auto 1fr auto;height:100vh}
-.A .wrap{display:grid;grid-template-columns:minmax(0,1fr) 250px;min-height:0}
-.A .article{overflow:auto;padding:26px 34px 60px}
-.A .article>*{max-width:820px}
-.A .toc{border-left:1px solid var(--line);padding:18px 16px;overflow:auto}
-.A .toc a{display:block;color:var(--fg-2);text-decoration:none;padding:4px 0;font-size:13px}
-.A .toc a:hover{color:var(--accent)}
-.A .lede{font-size:15px;color:var(--fg-2);border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin:14px 0 22px}
-.A section{margin:30px 0}
-.A .step{display:grid;grid-template-columns:26px 1fr;gap:12px;margin:14px 0}
-.A .step .n{width:26px;height:26px;border-radius:50%;border:1px solid var(--line-2);font:12px/24px var(--mono);text-align:center;color:var(--accent)}
-.A table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
-.A th{text-align:left;font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--fg-3);border-bottom:1px solid var(--line);padding:7px 9px}
-.A td{padding:8px 9px;border-bottom:1px solid var(--line);vertical-align:top}
-.A .quiz{border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:12px 0;background:var(--panel)}
-.A .opt{display:block;width:100%;text-align:left;background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:7px 10px;margin-top:6px}
-.A .opt:hover{border-color:var(--line-2)}
-.A .opt.ok{border-color:var(--ok);color:var(--ok)}
-.A .opt.bad{border-color:var(--bad);color:var(--bad)}
+/* ---------- 正文：单栏长文 + 锚点目录 ---------- */
+.page{display:grid;grid-template-rows:auto auto 1fr auto;height:100vh}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 260px;min-height:0}
+.article{overflow:auto;padding:26px 34px 60px}
+.article>*{max-width:820px}
+.toc{border-left:1px solid var(--line);padding:18px 16px;overflow:auto}
+.toc a{display:block;color:var(--fg-2);text-decoration:none;padding:4px 0;font-size:13px}
+.toc a:hover{color:var(--accent)}
+.lede{font-size:15px;color:var(--fg-2);border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin:14px 0 22px}
+.article section{margin:30px 0}
+.step{display:grid;grid-template-columns:26px 1fr;gap:12px;margin:14px 0}
+.step .n{width:26px;height:26px;border-radius:50%;border:1px solid var(--line-2);font:12px/24px var(--mono);text-align:center;color:var(--accent)}
+.article table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+.article th{text-align:left;font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--fg-3);border-bottom:1px solid var(--line);padding:7px 9px}
+.article td{padding:8px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+.quiz{border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:12px 0;background:var(--panel)}
+.opt{display:block;width:100%;text-align:left;background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:7px 10px;margin-top:6px}
+.opt:hover{border-color:var(--line-2)}
+.opt.ok{border-color:var(--ok);color:var(--ok)}
+.opt.bad{border-color:var(--bad);color:var(--bad)}
+.check{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed var(--line)}
+.check input{margin-top:3px;accent-color:var(--accent)}
+.cmdcard{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel-2);margin:10px 0}
+.cmdcard .t{padding:7px 10px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--fg-2);display:flex;gap:8px;align-items:center}
+.cmdcard .code{border:0;border-radius:0;background:transparent}
+.cmdcard:hover{border-color:var(--accent)}
 
-/* ---------- B: 三栏同屏对照（机制 / 运维 / CKA 并列） ---------- */
-.B{display:grid;grid-template-rows:auto 1fr auto;height:100vh}
-.B .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-height:0}
-.B .col{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
-.B .col:last-child{border-right:0}
-.B .col header{padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel-2);position:sticky;top:0}
-.B .col .scroll{overflow:auto;padding:14px 16px 40px;display:flex;flex-direction:column;gap:12px}
-.B .col.focus header{box-shadow:inset 0 -2px 0 var(--accent)}
-.B .col.dim{opacity:.45}
-.B .step{border:1px solid var(--line);border-radius:var(--r-sm);padding:10px;background:var(--panel)}
-.B .step .who{font-family:var(--mono);font-size:11.5px;color:var(--accent)}
-.B table{width:100%;border-collapse:collapse;font-size:12.5px}
-.B th{text-align:left;color:var(--fg-3);font-size:11px;text-transform:uppercase;border-bottom:1px solid var(--line);padding:5px 6px}
-.B td{padding:6px;border-bottom:1px solid var(--line);vertical-align:top}
-.B .check{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed var(--line)}
-.B .check input{margin-top:3px;accent-color:var(--accent)}
+/* ---------- 终端标签页 ---------- */
+.term{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0}
+.term .console{display:flex;flex-direction:column;min-height:0;background:var(--panel)}
+.term .banner{display:flex;gap:10px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--warn) 10%,transparent);font-size:12.5px}
+.term .banner b{color:var(--warn);font-family:var(--mono)}
+.term .lines{flex:1;overflow:auto;padding:14px 16px;font-family:var(--mono);font-size:12.5px}
+.term .ln{padding:2px 0;white-space:pre-wrap;word-break:break-all}
+.term .ln.cmd{color:var(--accent)}
+.term .ln.out{color:var(--fg-2)}
+.term .ln.err{color:var(--bad)}
+.term .ln.hint{color:var(--fg-3)}
+.term .prompt{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:9px 16px}
+.term .prompt span{color:var(--accent);font-family:var(--mono)}
+.term .prompt input{flex:1;background:transparent;border:0;outline:0;color:var(--fg);font-family:var(--mono);font-size:13px}
+.term .side{overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px;border-left:1px solid var(--line)}
+.term .side table{width:100%;border-collapse:collapse;font-size:12.5px}
+.term .side td{padding:5px 0;border-bottom:1px solid var(--line);vertical-align:top}
 
-/* ---------- C: 终端/命令优先（CKA 模式为主视图） ---------- */
-.C{display:grid;grid-template-rows:auto 1fr auto;height:100vh}
-.C .split{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0}
-.C .term{display:flex;flex-direction:column;min-height:0;background:var(--panel)}
-.C .term .lines{flex:1;overflow:auto;padding:14px 16px;font-family:var(--mono);font-size:12.5px}
-.C .term .ln{padding:2px 0;white-space:pre-wrap}
-.C .term .ln.cmd{color:var(--accent)}
-.C .term .ln.out{color:var(--fg-2)}
-.C .term .ln.err{color:var(--bad)}
-.C .term .ln.hint{color:var(--fg-3)}
-.C .term .prompt{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:9px 16px}
-.C .term .prompt span{color:var(--accent);font-family:var(--mono)}
-.C .term .prompt input{flex:1;background:transparent;border:0;outline:0;color:var(--fg);font-family:var(--mono);font-size:13px}
-.C .side{overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px;border-left:1px solid var(--line)}
-.C .cmdcard{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel-2)}
-.C .cmdcard .t{padding:7px 10px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--fg-2)}
-.C .cmdcard .code{border:0;border-radius:0;background:transparent}
-.C .cmdcard:hover{border-color:var(--accent)}
-
-/* simulator block (shared shape, styled per variant by container) */
+/* simulator */
 .sim{border:1px solid var(--line-2);border-radius:var(--r);background:var(--panel-2);padding:12px}
 .sim .ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
 .sim label{display:block;font-size:11.5px;color:var(--fg-3);margin-bottom:3px}
 .sim select,.sim input[type=number]{width:100%;background:var(--panel);border:1px solid var(--line-2);color:var(--fg);border-radius:var(--r-sm);padding:4px 6px;font:12.5px var(--mono)}
-.sim input[type=range]{width:100%;accent-color:var(--accent)}
 .sim table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
 .sim th{text-align:left;color:var(--fg-3);font-size:11px;text-transform:uppercase;border-bottom:1px solid var(--line);padding:5px 6px}
 .sim td{padding:6px;border-bottom:1px solid var(--line)}
