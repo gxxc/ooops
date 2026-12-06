@@ -1,0 +1,40 @@
+allowedOrigins:
+  - http://localhost:5173
+  - http://127.0.0.1:5173
+
+hosts:
+  - id: vm11
+    name: K8s VM 11
+    host: 11.0.1.11
+    user: root
+    port: 22
+    identityFile: ~/.ssh/id_ed25519
+    description: 本机 VMware 三控制面集群节点 1
+
+  - id: vm12
+    name: K8s VM 12
+    host: 11.0.1.12
+    user: root
+    passwordEnv: OOOPS_VM12_PASSWORD
+    description: 密码来自环境变量，不会写入清单文件
+
+  - id: lab
+    name: Lab via ssh config
+    sshAlias: lab
+    description: 复用 ~/.ssh/config 中的 Host lab（含 ProxyJump / 非 22 端口 / IdentityFile）
+
+  - id: prod
+    name: Remote behind bastion
+    host: 10.0.9.50
+    user: deploy
+    port: 2202
+    identityFile: ~/.ssh/id_prod
+    proxyJump:
+      - bastion
+
+  - id: bastion
+    name: Bastion
+    host: 203.0.113.10
+    user: jump
+    port: 22
+    identityFile: ~/.ssh/id_jump
