@@ -1,6 +1,7 @@
-Status: needs-info
+Status: ready-for-agent
 Type: implementation
 Spec: `.scratch/k8s-platform-foundation/spec.md`（ADR-0005 记录了终端在专题页的位置）
+Blocked by: 02-frontend-foundation-and-content-gate
 
 # 专题终端接真实 K8s 集群（SSH 桥接）
 
@@ -33,4 +34,11 @@ Spec: `.scratch/k8s-platform-foundation/spec.md`（ADR-0005 记录了终端在�
 
 ## Answer
 
-（待补充）
+已于 2026-12-07 与用户确认全部 6 项决策（并记录于 ADR-0006 与 `GLOSSARY.md`）：
+
+1. **桥接进程与技术栈**：采用 **Go 单二进制**「终端桥接」守护进程，默认监听 `127.0.0.1:8787`，启动时生成一次性鉴权 Token 并校验请求 Origin，内存/CPU 极低，适配与 k3s/Minikube 共置于 4c4g 云主机。
+2. **凭据形态**：同时支持 **SSH 私钥（允许读取 `~/.ssh`）和密码** 认证。
+3. **命令执行范围**：开放**完整交互式 shell**（支持 `kubectl`、`crictl`、`journalctl`、管道、文本编辑等）。
+4. **命令记录联动**：将执行过的命令文本、时间戳与关联「专题」写入本地学习状态「命令记录」（不含凭据），支持 JSON 导出。
+5. **主机清单与拓扑**：主机清单存储在**独立本地配置文件**（如 `~/.ooops/hosts.yaml` 或桥接同目录配置），支持多主机切换、**自定义端口**及 **`~/.ssh/config` ProxyJump 跳板机**。
+6. **跨端支持与降级**：同时支持本机 VMware 虚拟机与远程服务器，不依赖 WSL；未启动「终端桥接」时，「专题终端」自动退化为客户端模拟应答。
