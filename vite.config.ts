@@ -15,6 +15,13 @@ function knowledgeGate(): Plugin {
   return {
     name: 'ooops-knowledge-gate',
     enforce: 'pre',
+    configureServer(server) {
+      server.middlewares.use(`${server.config.base}search-index.json`, (_request, response) => {
+        response.setHeader('Content-Type', 'application/json; charset=utf-8')
+        response.setHeader('Cache-Control', 'no-store')
+        response.end(JSON.stringify(searchIndex))
+      })
+    },
     async buildStart() {
       const { knowledge } = await import('./src/content/knowledge')
       const contentFiles = new Set<string>()
