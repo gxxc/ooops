@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · 图谱工作台</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* ---------- shared atoms used by more than one variant ---------- */
+.topbar{display:flex;align-items:center;gap:12px;padding:9px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font-family:var(--mono);font-weight:700;letter-spacing:.6px}
+.brand i{color:var(--accent);font-style:normal}
+.modeswitch{display:flex;border:1px solid var(--line-2);border-radius:var(--r-sm);overflow:hidden}
+.modeswitch button{border:0;background:transparent;padding:5px 11px;color:var(--fg-2);border-right:1px solid var(--line-2)}
+.modeswitch button:last-child{border-right:0}
+.modeswitch button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.modeswitch button:not(.on):hover{color:var(--fg)}
+
+/* canvas bits */
+svg.canvas{width:100%;height:100%;display:block}
+svg.canvas .edge{stroke-width:1.6;fill:none;opacity:.35}
+svg.canvas .edge.prereq{stroke:var(--prereq);stroke-dasharray:5 4}
+svg.canvas .edge.flow{stroke:var(--flow)}
+svg.canvas .edge.fail{stroke:var(--fail);stroke-dasharray:2 4}
+svg.canvas .edge.hot{opacity:1;stroke-width:2.6}
+svg.canvas .edge.dim{opacity:.08}
+svg.canvas .node rect{fill:var(--panel);stroke:var(--line-2);rx:8}
+svg.canvas .node text{fill:var(--fg);font:12.5px var(--sans)}
+svg.canvas .node .sub{fill:var(--fg-3);font:10.5px var(--mono)}
+svg.canvas .node.sel rect{stroke:var(--accent);stroke-width:2.2;fill:var(--panel-2)}
+svg.canvas .node.dim{opacity:.28}
+svg.canvas .node .dot{fill:var(--fg-3)}
+svg.canvas .node.learning .dot{fill:var(--warn)}
+svg.canvas .node.done .dot{fill:var(--ok)}
+svg.canvas .node.cka rect{stroke:var(--cka)}
+svg.canvas .badge{fill:var(--warn);font:10px var(--mono)}
+
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--fg-2)}
+.legend i{display:inline-block;width:18px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
+
+/* ---------- Variant A: split workbench ---------- */
+.A{display:grid;grid-template-rows:auto 1fr auto;height:100vh}
+.A .body{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(360px,.9fr);min-height:0}
+.A .stage{position:relative;border-right:1px solid var(--line);background:
+  radial-gradient(circle at 1px 1px,var(--line) 1px,transparent 0) 0 0/22px 22px}
+.A .stage .legend{position:absolute;left:14px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 10px}
+.A .side{overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+.A .blast{border-left:3px solid var(--fail);padding:8px 12px;background:color-mix(in srgb,var(--fail) 8%,transparent);border-radius:0 var(--r-sm) var(--r-sm) 0}
+.A .steps{counter-reset:s}
+.A .steps li{list-style:none;position:relative;padding-left:30px;margin:9px 0}
+.A .steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:50%;background:var(--panel-2);border:1px solid var(--line-2);font:11px/20px var(--mono);text-align:center;color:var(--accent)}
+
+/* ---------- Variant B: canvas-first, floating HUD ---------- */
+.B{position:relative;height:100vh;overflow:hidden;padding-right:400px}
+.B svg.canvas{height:calc(100vh - 60px);margin-top:56px}
+.B .hud-top{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:12px;pointer-events:none}
+.B .hud-top>*{pointer-events:auto}
+.B .pill{background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(6px);border:1px solid var(--line-2);border-radius:99px;padding:6px 12px;display:flex;align-items:center;gap:10px;box-shadow:var(--shadow)}
+.B .domains{position:absolute;left:14px;bottom:16px;right:420px;display:flex;gap:8px;overflow:auto}
+.B .domains .d{flex:none;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:var(--r);padding:7px 11px;min-width:150px}
+.B .domains .d.on{border-color:var(--accent)}
+.B .inspector{position:absolute;top:0;right:0;bottom:0;width:400px;background:var(--panel);border-left:1px solid var(--line-2);box-shadow:var(--shadow);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .18s}
+.B .inspector.open{transform:none}
+.B .inspector .head{padding:14px 16px;border-bottom:1px solid var(--line)}
+.B .inspector .body{overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.B .chain{display:flex;flex-direction:column;gap:0}
+.B .chain .link{display:flex;gap:10px}
+.B .chain .rail{width:2px;background:var(--line-2);position:relative;flex:none}
+.B .chain .link:last-child .rail{background:transparent}
+.B .chain .rail::before{content:'';position:absolute;left:-4px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--panel);border:2px solid var(--flow)}
+.B .chain .link.prereq .rail::before{border-color:var(--prereq)}
+.B .chain .link.fail .rail::before{border-color:var(--fail)}
+
+/* ---------- Variant C: no canvas, matrix table ---------- */
+.C{display:grid;grid-template-rows:auto auto 1fr auto;height:100vh}
+.C .filters{display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel-2)}
+.C .main{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:0}
+.C .rail{border-right:1px solid var(--line);padding:12px;overflow:auto}
+.C .rail .d{display:block;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:var(--r-sm);padding:7px 9px;margin-bottom:4px}
+.C .rail .d:hover{border-color:var(--line-2)}
+.C .rail .d.on{background:var(--panel-2);border-color:var(--accent)}
+.C table{width:100%;border-collapse:collapse;font-size:13px}
+.C th{position:sticky;top:0;background:var(--panel-2);text-align:left;font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--fg-3);padding:8px 10px;border-bottom:1px solid var(--line);z-index:1}
+.C td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.C td:nth-child(1){min-width:190px}
+.C td:nth-child(2){white-space:nowrap}
+.C td:nth-child(5),.C td:nth-child(6){white-space:nowrap}
+.C th:nth-child(5),.C th:nth-child(6){white-space:nowrap}
+.C .chip{white-space:nowrap}
+.C tr.sel td{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.C tr:hover td{background:var(--panel-2)}
+.C .scroll{overflow:auto;min-height:0}
+.C .drawer{border-top:1px solid var(--line-2);background:var(--panel);padding:12px 16px;max-height:38vh;overflow:auto}
+.C .cell-flow{display:flex;gap:4px;flex-wrap:wrap}
+
+/* command palette */
+.pal-mask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-start;justify-content:center;padding-top:12vh;z-index:90}
+.pal-mask.open{display:flex}
+.pal{width:min(620px,92vw);background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.pal input{width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--fg);padding:13px 15px;font:14px var(--sans);outline:0}
+.pal .list{max-height:340px;overflow:auto}
+.pal .it{display:flex;gap:10px;align-items:center;padding:8px 15px;border-bottom:1px solid var(--line);cursor:pointer}
+.pal .it:hover,.pal .it.on{background:var(--panel-2)}
+.pal .it .k{font-family:var(--mono);font-size:11px;color:var(--fg-3);width:62px;flex:none}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="pal-mask" id="pal"><div class="pal">
+  <input id="pal-input" placeholder="搜索能力域 / 图谱节点 / 专题 / kubectl 命令 / 故障症状…">
+  <div class="list" id="pal-list"></div>
+</div></div>
+<script type="module" src="js/graph.js"></script>
+</body>
+</html>

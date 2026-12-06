@@ -1,0 +1,85 @@
+/* PROTOTYPE — Precision Control-Plane tokens + atoms only. No layout lives here,
+   so each variant is free to throw out the page structure. */
+:root{
+  color-scheme: dark;
+  --bg:#0a0e13; --panel:#101722; --panel-2:#151f2d; --line:#22303f; --line-2:#30435a;
+  --fg:#e7eef6; --fg-2:#9fb0c4; --fg-3:#6b7c92;
+  --accent:#35d0c0; --accent-ink:#04201d;
+  --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; --info:#60a5fa; --cka:#c084fc;
+  --prereq:#60a5fa; --flow:#35d0c0; --fail:#f87171;
+  --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Microsoft YaHei UI",sans-serif;
+  --mono:"Cascadia Mono","Cascadia Code",Consolas,"Courier New",monospace;
+  --r:10px; --r-sm:6px; --shadow:0 10px 30px rgba(0,0,0,.45);
+}
+[data-theme=light]{
+  color-scheme: light;
+  --bg:#f4f7fa; --panel:#ffffff; --panel-2:#eef3f8; --line:#d6e0ea; --line-2:#b9c8d8;
+  --fg:#0f1b28; --fg-2:#46586c; --fg-3:#7a8b9f;
+  --accent:#0e8f84; --accent-ink:#ffffff;
+  --ok:#15803d; --warn:#b45309; --bad:#b91c1c; --info:#1d4ed8; --cka:#7e22ce;
+  --prereq:#1d4ed8; --flow:#0e8f84; --fail:#b91c1c;
+  --shadow:0 8px 24px rgba(15,27,40,.12);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--accent)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:99px}
+
+.mono{font-family:var(--mono);font-size:12.5px}
+.muted{color:var(--fg-2)}
+.dim{color:var(--fg-3)}
+.row{display:flex;align-items:center;gap:8px}
+.wrap{flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.h1{font-size:20px;font-weight:650;letter-spacing:.2px;margin:0}
+.h2{font-size:15px;font-weight:650;margin:0}
+.h3{font-size:12px;font-weight:650;letter-spacing:.8px;text-transform:uppercase;color:var(--fg-3);margin:0}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.card-p{padding:14px}
+.btn{background:var(--panel-2);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:5px 10px;color:var(--fg)}
+.btn:hover{border-color:var(--accent)}
+.btn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--fg-2)}
+.btn.ghost:hover{border-color:var(--line-2);color:var(--fg)}
+.btn.sm{padding:2px 8px;font-size:12px}
+
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);border-radius:99px;padding:1px 9px;font-size:12px;color:var(--fg-2);background:var(--panel-2)}
+.chip.on{border-color:var(--accent);color:var(--accent)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--fg-3);flex:none}
+.dot.todo{background:var(--fg-3)} .dot.learning{background:var(--warn)} .dot.done{background:var(--ok)}
+
+.tag{display:inline-flex;align-items:center;gap:5px;border-radius:4px;padding:1px 6px;font-size:11.5px;font-weight:600;border:1px solid currentColor}
+.tag.prereq{color:var(--prereq)} .tag.flow{color:var(--flow)} .tag.fail{color:var(--fail)}
+.tag.cka{color:var(--cka)} .tag.ok{color:var(--ok)} .tag.warn{color:var(--warn)} .tag.bad{color:var(--bad)} .tag.info{color:var(--info)}
+.tag.solid{background:currentColor}
+.tag.solid>span{color:var(--bg)}
+
+.delta{display:flex;gap:8px;align-items:flex-start;border:1px dashed var(--warn);border-radius:var(--r-sm);padding:7px 9px;background:color-mix(in srgb,var(--warn) 8%,transparent);font-size:12.5px}
+.delta b{color:var(--warn);font-family:var(--mono);font-size:12px;white-space:nowrap}
+
+.code{background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:9px 11px;font-family:var(--mono);font-size:12.5px;white-space:pre;overflow:auto;color:var(--fg)}
+.code .c{color:var(--fg-3)}
+.kbd{font-family:var(--mono);font-size:11.5px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:4px;padding:0 5px;color:var(--fg-2);background:var(--panel-2)}
+
+ul.tight{margin:6px 0;padding-left:18px}
+ul.tight li{margin:3px 0}
+ol.tight{margin:6px 0;padding-left:20px}
+ol.tight li{margin:5px 0}
+
+.statebar{font-family:var(--mono);font-size:11.5px;color:var(--fg-3);background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:4px 9px;display:flex;gap:14px;flex-wrap:wrap}
+.statebar b{color:var(--accent);font-weight:600}
+
+/* floating prototype switcher — deliberately NOT part of the design under evaluation */
+.switcher{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99;display:flex;align-items:center;gap:6px;
+  background:#111;color:#fff;border:2px solid #ffd400;border-radius:99px;padding:5px 8px;box-shadow:0 8px 26px rgba(0,0,0,.6);font-size:12.5px}
+.switcher button{background:#222;border:1px solid #555;color:#fff;border-radius:99px;width:28px;height:24px;line-height:1}
+.switcher button:hover{border-color:#ffd400}
+.switcher .lbl{padding:0 8px;font-family:var(--mono);white-space:nowrap}
+.switcher .lbl em{color:#ffd400;font-style:normal}
+.switcher .hint{color:#999;padding-right:6px;font-size:11px}
+
+.proto-flag{position:fixed;right:12px;bottom:18px;z-index:98;font-family:var(--mono);font-size:11px;color:#ffd400;background:#111;border:1px solid #ffd400;border-radius:4px;padding:2px 7px;opacity:.85}
