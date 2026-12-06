@@ -3,7 +3,10 @@ import type { ComponentType } from 'react'
 import { gradeSelfCheck } from '../../lib/selfCheck'
 import { SITE_VERSION, TOPIC_VIEWS, type GraphNode, type Topic, type TopicView } from '../../types/knowledge'
 import type { LearningState, MasteryState } from '../../types/learningState'
+import type { CommandHistoryEntry } from '../../types/learningState'
+import { MAX_COMMAND_HISTORY } from '../../lib/terminal'
 import { SimulatorPanel } from '../simulator/SimulatorPanel'
+import { TerminalPanel } from './TerminalPanel'
 
 export interface TopicPageProps {
   readonly topic: Topic
@@ -21,8 +24,6 @@ const viewOrder: Array<TopicView | 'terminal'> = ['mechanism', 'operations', 'ck
 export function TopicPage({ topic, nodes, state, onStateChange, initialView = 'mechanism', viewContent, onViewChange }: TopicPageProps) {
   const [view, setView] = useState<TopicView | 'terminal'>(initialView)
   const [copied, setCopied] = useState('')
-  const [terminalInput, setTerminalInput] = useState('')
-  const [terminalOutput, setTerminalOutput] = useState<string[]>(['专题终端已启动，当前为客户端模拟应答。'])
   const topicNodes = nodes.filter(node => node.topicId === topic.id)
   const mastery = topicNodes[0] ? state.mastery[topicNodes[0].id] ?? 'unlearned' : 'unlearned'
   const Content = view !== 'terminal' ? viewContent?.[view] : undefined
@@ -40,14 +41,7 @@ export function TopicPage({ topic, nodes, state, onStateChange, initialView = 'm
   const updateMastery = (value: MasteryState) => onStateChange(previous => ({ ...previous, mastery: Object.fromEntries(topicNodes.map(node => [node.id, value])) }))
   const updateAnswer = (checkId: string, answerId: string) => onStateChange(previous => ({ ...previous, selfCheckAnswers: { ...previous.selfCheckAnswers, [topic.id]: { ...(previous.selfCheckAnswers[topic.id] ?? {}), [checkId]: answerId } } }))
   const updateChecklist = (itemId: string, checked: boolean) => onStateChange(previous => ({ ...previous, ckaChecklist: { ...previous.ckaChecklist, [topic.id]: { ...(previous.ckaChecklist[topic.id] ?? {}), [itemId]: checked } } }))
-  const runCommand = () => {
-    const command = terminalInput.trim()
-    if (!command) return
-    const response = command.startsWith('kubectl') ? '模拟应答：未连接真实集群，命令未发送。' : '模拟应答：仅支持 kubectl 命令预览。'
-    setTerminalOutput(previous => [...previous, `$ ${command}`, response])
-    onStateChange(previous => ({ ...previous, commandHistory: [...previous.commandHistory, { topicId: topic.id, command, timestamp: new Date().toISOString() }] }))
-    setTerminalInput('')
-  }
+  const recordCommand = (entry: CommandHistoryEntry) => onStateChange(previous => ({ ...previous, commandHistory: [...previous.commandHistory, entry].slice(-MAX_COMMAND_HISTORY) }))
 
   return <section className="topic-page" aria-label={`专题：${topic.title}`}>
     <header className="topic-page-header">
@@ -56,7 +50,7 @@ export function TopicPage({ topic, nodes, state, onStateChange, initialView = 'm
     </header>
     <nav className="topic-tabs" aria-label="三视图与专题终端">{viewOrder.map(item => <button key={item} className={view === item ? 'active' : ''} onClick={() => setCurrentView(item)}>{item === 'terminal' ? '专题终端' : TOPIC_VIEWS[item]}</button>)}</nav>
     {view === 'terminal' ? <div className="topic-terminal">
-      <div className="terminal-console"><div className="terminal-banner">模拟环境 · <strong>未连接真实集群</strong></div><div className="terminal-lines" aria-live="polite">{terminalOutput.map((line, index) => <div key={`${line}-${index}`} className={line.startsWith('$') ? 'terminal-command' : ''}>{line}</div>)}</div><form className="terminal-prompt" onSubmit={event => { event.preventDefault(); runCommand() }}><span>$</span><input value={terminalInput} onChange={event => setTerminalInput(event.target.value)} placeholder="输入 kubectl 命令" aria-label="专题终端命令" /></form></div>
+      <TerminalPanel topicId={topic.id} onCommand={recordCommand} />
       <aside className="terminal-side"><h2>题目与速查卡</h2><p>先确认 Pod 是否已分配节点，再根据事件判断停在哪一段。</p>{(topic.commands ?? []).map(command => <button className="copy-command" key={command.command} onClick={() => void copy(command.command)}><span>{command.label}</span><code>{command.command}</code><small>{copied === command.command ? '已复制' : '复制'}</small></button>)}</aside>
     </div> : <div className="topic-layout"><article className="topic-article">
       {topic.versionDeltas?.map(delta => <div className="version-delta" key={`${delta.from}-${delta.to}`}><strong>版本差异标牌 · {delta.from} → {delta.to}</strong><span>{delta.summary}</span></div>)}
