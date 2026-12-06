@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OOOPS 学习状态 v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "mastery", "ckaChecklist", "selfCheckAnswers", "notes", "commandHistory", "theme"],
+  "$defs": {
+    "id": { "type": "string", "pattern": "^(?!(__proto__|constructor|prototype)$)[a-zA-Z0-9][a-zA-Z0-9_.-]*$" }
+  },
+  "properties": {
+    "version": { "const": 1 },
+    "mastery": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "enum": ["unlearned", "learning", "mastered"] }
+    },
+    "ckaChecklist": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": { "$ref": "#/$defs/id" },
+        "additionalProperties": { "type": "boolean" }
+      }
+    },
+    "selfCheckAnswers": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": { "$ref": "#/$defs/id" },
+        "additionalProperties": { "$ref": "#/$defs/id" }
+      }
+    },
+    "notes": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "type": "string" }
+    },
+    "commandHistory": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["topicId", "command", "timestamp"],
+        "properties": {
+          "topicId": { "$ref": "#/$defs/id" },
+          "command": { "type": "string", "minLength": 1 },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "theme": { "enum": ["dark", "light"] }
+  }
+}

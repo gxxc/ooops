@@ -44,7 +44,7 @@ export function generateSearchIndex(knowledge: KnowledgeBase): SearchIndexEntry[
     })
 
     for (const [index, command] of (topic.commands ?? []).entries()) {
-      entries.push({ id: `command:${topic.id}:${index}`, kind: 'command', title: command.label, subtitle: topic.title, href: `#topic/${topic.id}`, keywords: [command.command, ...(topic.symptoms ?? [])] })
+      entries.push({ id: `command:${topic.id}:${index}`, kind: 'command', title: command.label, subtitle: topic.title, href: `#topic/${topic.id}/cka`, keywords: [command.command, ...(topic.symptoms ?? [])] })
     }
   }
 
@@ -60,4 +60,30 @@ export function generateSearchIndex(knowledge: KnowledgeBase): SearchIndexEntry[
   }
 
   return entries
+}
+
+export function searchKnowledge(index: readonly SearchIndexEntry[], query: string): SearchIndexEntry[] {
+  const normalize = (text: string) => text.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ')
+  const phrase = normalize(query)
+  if (!phrase) return [...index]
+  const tokens = phrase.split(' ')
+
+  return index.flatMap(entry => {
+    const title = normalize(entry.title)
+    const keywords = normalize([entry.title, entry.subtitle, ...entry.keywords].join(' '))
+    if (!tokens.every(token => keywords.includes(token))) return []
+
+    const rank = title === phrase ? 0 : title.includes(phrase) ? 1 : tokens.every(token => title.includes(token)) ? 2 : 3
+    return [{ entry, rank }]
+  }).sort((left, right) => left.rank - right.rank).map(({ entry }) => entry)
+}
+
+export async function loadSearchIndex(): Promise<SearchIndexEntry[]> {
+  const response = await fetch(`${import.meta.env.BASE_URL}search-index.json`)
+  if (!response.ok) throw new Error(`无法加载检索索引：${response.status}`)
+  const index: unknown = await response.json()
+  if (!Array.isArray(index) || !index.every(entry => entry && typeof entry.id === 'string' && typeof entry.title === 'string' && Array.isArray(entry.keywords))) {
+    throw new Error('检索索引格式不合法')
+  }
+  return index as SearchIndexEntry[]
 }
