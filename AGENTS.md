@@ -1,0 +1,13 @@
+## Agent skills
+
+### Issue tracker
+
+Issue 与 spec 使用 `.scratch/<feature-slug>/` 下的本地 Markdown 管理。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+使用默认 triage 角色名：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+采用 single-context：根目录 `GLOSSARY.md` 与 `docs/adr/`。见 `docs/agents/domain.md`。
