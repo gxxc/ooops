@@ -1,0 +1,1 @@
+用 `kubectl get svc` 查看 ClusterIP，再用 `kubectl get endpointslice -l kubernetes.io/service-name=demo` 核对名为 `demo` 的 Service 的后端地址。

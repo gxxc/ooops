@@ -1,0 +1,91 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import Workbench from './Workbench'
+
+let root: ReturnType<typeof createRoot>
+let container: HTMLDivElement
+
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
+  await act(async () => root.render(<Workbench mastery={{}} onMasteryChange={() => undefined} />))
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
+})
+
+function nodeButton(surface: string, title: string) {
+  const surfaceElement = container.querySelector(`[aria-label="${surface}"]`)
+  const button = surfaceElement?.querySelector(`[aria-label="${title}"]`)
+  if (!button) throw new Error(`${surface}缺少图谱节点 ${title}`)
+  return button
+}
+
+async function click(element: Element) {
+  await act(async () => { element.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+}
+
+it('架构图和能力矩阵双向共享选中态，右侧打开所选图谱节点的专题', async () => {
+  await click(nodeButton('架构图', 'kubelet'))
+  expect(nodeButton('能力矩阵', 'kubelet').getAttribute('aria-pressed')).toBe('true')
+  expect(container.querySelector('[aria-label="专题摘要"] a')?.getAttribute('href')).toBe('#topic/pod-lifecycle')
+
+  await click(nodeButton('能力矩阵', 'CoreDNS'))
+  expect(nodeButton('架构图', 'kubelet').getAttribute('aria-pressed')).toBe('false')
+  expect(nodeButton('架构图', 'CoreDNS').getAttribute('aria-pressed')).toBe('true')
+  expect(container.querySelector('[aria-label="专题摘要"] a')?.getAttribute('href')).toBe('#topic/service-networking')
+})
+
+it('所选工作流只高亮指定图谱节点与有向边，并在侧栏显示对应步骤', async () => {
+  const buttons = container.querySelectorAll('button')
+  const button = [...buttons].find(item => item.textContent === 'kubelet 拉起 Pod')
+  if (!button) throw new Error('工作流按钮缺失')
+  await click(button)
+
+  expect(container.querySelector('svg g[aria-label="kubelet"]')?.classList.contains('hot')).toBe(true)
+  expect(container.querySelector('svg g[aria-label="CoreDNS"]')?.classList.contains('dim')).toBe(true)
+  expect(container.querySelector('.side-section ol')?.textContent).toContain('kube-scheduler 选出合适节点')
+  expect(container.querySelector('svg [data-edge-id="kubectl-to-apiserver"]')?.classList.contains('hot')).toBe(true)
+})
+
+it.each([
+  ['学习模式', 'wire-prerequisite'],
+  ['故障排查模式', 'wire-failure-propagation'],
+  ['CKA 冲刺模式', 'wire-runtime-flow'],
+])('%s 联动突出其对应有向边类型', async (title, className) => {
+  const button = [...container.querySelectorAll('button')].find(item => item.textContent === title)
+  if (!button) throw new Error(`视图模式缺少 ${title}`)
+  await click(button)
+  expect(container.querySelector('svg .architecture-wire.hot')?.classList.contains(className)).toBe(true)
+})
+
+it('按能力域聚焦矩阵节点，并向 App 回传掌握状态', async () => {
+  const onMasteryChange = vi.fn()
+  await act(async () => {
+    root.unmount()
+    root = createRoot(container)
+    root.render(<Workbench mastery={{}} onMasteryChange={onMasteryChange} />)
+  })
+  const domainFilter = container.querySelector('.domain-filter select')
+  if (!(domainFilter instanceof HTMLSelectElement)) throw new Error('能力域聚焦选择器缺失')
+  await act(async () => {
+    domainFilter.value = 'networking'
+    domainFilter.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(container.querySelectorAll('[aria-label="能力矩阵"] button[aria-pressed]').length).toBe(5)
+  expect(container.querySelector('[aria-label="kube-apiserver掌握状态"]')).toBeNull()
+
+  const masteryControl = container.querySelector('[aria-label="CoreDNS掌握状态"]')
+  if (!(masteryControl instanceof HTMLSelectElement)) throw new Error('CoreDNS 掌握状态选择器缺失')
+  await act(async () => {
+    masteryControl.value = 'mastered'
+    masteryControl.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(onMasteryChange).toHaveBeenCalledWith('coredns', 'mastered')
+})
