@@ -1,0 +1,80 @@
+import { useMemo, useState } from 'react'
+import { knowledge } from '../content/knowledge'
+import { MASTERY_STATES, type MasteryState } from '../types/learningState'
+import type { EdgeType, GraphNode, NodeLayer } from '../types/knowledge'
+import { ARCHITECTURE_CARDS, ARCHITECTURE_LANES, ARCHITECTURE_VIEWBOX, ARCHITECTURE_WIRES, wirePath } from './architectureLayout'
+
+const modes: readonly { readonly id: WorkbenchSelection['mode']; readonly title: string; readonly edge: EdgeType }[] = [{ id: 'learn', title: '学习模式', edge: 'prerequisite' }, { id: 'fault', title: '故障排查模式', edge: 'failure-propagation' }, { id: 'cka', title: 'CKA 冲刺模式', edge: 'runtime-flow' }]
+const layerTitles: Record<NodeLayer, string> = { 'user-ops': '用户 / 运维', 'control-plane': '控制平面', worker: '工作节点', 'add-on': '附加组件' }
+
+interface WorkbenchProps {
+  readonly mastery: Readonly<Record<string, MasteryState>>
+  readonly onMasteryChange: (nodeId: string, state: MasteryState) => void
+  readonly topicId?: string
+  readonly nodeId?: string
+  readonly workflowId?: string
+  readonly mode?: 'learn' | 'fault' | 'cka'
+  readonly onSelectionChange?: (selection: WorkbenchSelection) => void
+}
+
+export interface WorkbenchSelection {
+  readonly topicId: string
+  readonly nodeId: string
+  readonly workflowId: string
+  readonly mode: 'learn' | 'fault' | 'cka'
+}
+
+function nodeColor(node: GraphNode) {
+  return node.layer === 'control-plane' ? 'flow' : node.layer === 'worker' ? 'ok' : node.layer === 'add-on' ? 'cka' : 'warn'
+}
+
+export default function Workbench({ mastery, onMasteryChange, topicId, nodeId, workflowId: routedWorkflowId, mode: routedMode, onSelectionChange }: WorkbenchProps) {
+  const [internalNodeId, setInternalNodeId] = useState(knowledge.nodes[0]?.id ?? '')
+  const [internalWorkflowId, setInternalWorkflowId] = useState('')
+  const [internalMode, setInternalMode] = useState<'learn' | 'fault' | 'cka'>('learn')
+  const [domainId, setDomainId] = useState('all')
+  const selectedNode = knowledge.nodes.find(node => node.id === (nodeId ?? knowledge.nodes.find(node => node.topicId === topicId)?.id ?? internalNodeId)) ?? knowledge.nodes[0]
+  const selectedNodeId = selectedNode?.id ?? ''
+  const workflowId = routedWorkflowId ?? internalWorkflowId
+  const modeId = routedMode ?? internalMode
+  const selectedTopic = knowledge.topics.find(topic => topic.id === selectedNode?.topicId)
+  const selectedWorkflow = knowledge.workflows.find(workflow => workflow.id === workflowId)
+  const mode = modes.find(item => item.id === modeId) ?? modes[0]
+  const visibleNodes = knowledge.nodes.filter(node => domainId === 'all' || node.domainId === domainId)
+  const selectedNodeIds = new Set(selectedWorkflow?.nodeIds ?? [])
+  const selectedEdgeIds = new Set(selectedWorkflow?.edgeIds ?? [])
+  const domainCount = useMemo(() => new Map(knowledge.domains.map(domain => [domain.id, knowledge.nodes.filter(node => node.domainId === domain.id).length])), [])
+  const upstream = knowledge.edges.filter(edge => edge.target === selectedNode?.id).map(edge => knowledge.nodes.find(node => node.id === edge.source)?.title).filter(Boolean)
+  const downstream = knowledge.edges.filter(edge => edge.source === selectedNode?.id).map(edge => knowledge.nodes.find(node => node.id === edge.target)?.title).filter(Boolean)
+  const modeNodeIds = new Set(knowledge.edges.filter(edge => edge.type === mode.edge).flatMap(edge => [edge.source, edge.target]))
+
+  const chooseNode = (id: string) => {
+    setInternalNodeId(id)
+    setInternalWorkflowId('')
+    onSelectionChange?.({ topicId: knowledge.nodes.find(node => node.id === id)?.topicId ?? '', nodeId: id, workflowId: '', mode: modeId })
+  }
+  const chooseWorkflow = (id: string) => {
+    setInternalWorkflowId(id)
+    onSelectionChange?.({ topicId: selectedNode?.topicId ?? '', nodeId: selectedNodeId, workflowId: id, mode: modeId })
+  }
+  const chooseMode = (id: 'learn' | 'fault' | 'cka') => {
+    setInternalMode(id)
+    onSelectionChange?.({ topicId: selectedNode?.topicId ?? '', nodeId: selectedNodeId, workflowId, mode: id })
+  }
+
+  return <div className="platform-workbench">
+    <header className="workbench-toolbar"><div><span className="workbench-brand">OOOPS<span>·</span></span><span className="workbench-title">架构图工作台</span></div><div className="mode-switcher" aria-label="视图模式">{modes.map(item => <button key={item.id} className={modeId === item.id ? 'mode-button selected' : 'mode-button'} aria-pressed={modeId === item.id} onClick={() => chooseMode(item.id)}>{item.title}</button>)}</div></header>
+    <main className="workbench-main">
+      <section className="architecture-panel panel"><div className="panel-header"><div><span className="section-overline">FIXED ARCHITECTURE / {ARCHITECTURE_CARDS.length} COMPONENTS</span><h1>架构图</h1></div><div className="workflow-buttons" aria-label="工作流">{knowledge.workflows.map(workflow => <button key={workflow.id} className={workflowId === workflow.id ? 'button-accent' : 'button-quiet'} aria-pressed={workflowId === workflow.id} onClick={() => chooseWorkflow(workflowId === workflow.id ? '' : workflow.id)}>{workflow.title}</button>)}</div></div>
+        <div className="architecture-stage" aria-label="架构图"><svg className="architecture-svg" viewBox={`0 0 ${ARCHITECTURE_VIEWBOX.width} ${ARCHITECTURE_VIEWBOX.height}`} role="img" aria-label="Kubernetes 固定架构图">
+          {ARCHITECTURE_LANES.map(lane => <g key={lane.id} className="architecture-lane"><rect x={lane.x} y={lane.y} width={lane.width} height={lane.height} rx="8" /><text x={lane.x + 14} y={lane.y + 22}>{lane.title}</text></g>)}
+          {ARCHITECTURE_WIRES.map(wire => { const active = selectedWorkflow ? selectedEdgeIds.has(wire.id) : wire.type === mode.edge; const dim = !active; return <g key={wire.id} data-edge-id={wire.id} className={`architecture-wire wire-${wire.type} ${active ? 'hot' : ''} ${dim ? 'dim' : ''}`}><path d={wirePath(wire.points)} />{wire.label && wire.labelAt && <text x={wire.labelAt[0]} y={wire.labelAt[1]} className="wire-label">{wire.label}</text>}</g> })}
+          {ARCHITECTURE_CARDS.map(card => { const node = knowledge.nodes.find(item => item.id === card.id); if (!node) return null; const active = selectedWorkflow ? selectedNodeIds.has(node.id) : modeNodeIds.has(node.id) || node.id === selectedNodeId; const dim = !active; const clipId = `card-clip-${node.id}`; return <g key={card.id} className={`architecture-card card-${nodeColor(node)} ${active ? 'hot' : ''} ${dim ? 'dim' : ''}`} role="button" tabIndex={0} aria-label={node.title} aria-pressed={node.id === selectedNodeId} onClick={() => chooseNode(node.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') chooseNode(node.id) }}><defs><clipPath id={clipId}><rect x={card.x + 12} y={card.y + 9} width={card.width - 20} height={card.height - 16} /></clipPath></defs><rect x={card.x} y={card.y} width={card.width} height={card.height} rx="6" /><rect className="card-bar" x={card.x} y={card.y} width="4" height={card.height} rx="2" /><text className="card-title" clipPath={`url(#${clipId})`} x={card.x + 13} y={card.y + 25}>{node.title}</text><text className="card-subtitle" clipPath={`url(#${clipId})`} x={card.x + 13} y={card.y + 44}>{node.description}</text></g> })}
+        </svg></div>
+        <div className="architecture-legend"><span><i className="legend-flow" />运行时链路</span><span><i className="legend-prerequisite" />前置依赖</span><span><i className="legend-failure" />故障传导</span><span className="legend-note">固定坐标 · 正交连线 · 标签避让</span></div>
+      </section>
+      <aside className="workbench-side panel" aria-label="专题摘要"><div className="side-section"><span className="section-overline">WORKFLOW</span>{selectedWorkflow ? <><h2>{selectedWorkflow.title}</h2><ol>{selectedWorkflow.steps.map(step => <li key={step}>{step}</li>)}</ol><button className="button-quiet" onClick={() => chooseWorkflow('')}>清除工作流高亮</button></> : <p className="empty-state">选择工作流，高亮参与的图谱节点与有向边。</p>}</div><div className="side-section selected-topic"><span className="section-overline">SELECTED TOPIC</span><h2>{selectedNode?.title}</h2><p>{selectedNode?.blastRadius}</p><dl><div><dt>专题</dt><dd>{selectedTopic?.title}</dd></div><div><dt>上游</dt><dd>{upstream.join('、') || '暂无'}</dd></div><div><dt>下游</dt><dd>{downstream.join('、') || '暂无'}</dd></div></dl><a className="button-accent" href={`#topic/${selectedNode?.topicId}`}>打开专题</a></div></aside>
+      <section className="matrix-panel panel"><div className="matrix-header"><div><span className="section-overline">CAPABILITY MATRIX</span><h2>能力矩阵</h2></div><label className="domain-filter">聚焦能力域<select value={domainId} onChange={event => setDomainId(event.target.value)}><option value="all">全部能力域</option>{knowledge.domains.map(domain => <option key={domain.id} value={domain.id}>{domain.title} · {domainCount.get(domain.id)}</option>)}</select></label></div><div className="matrix-scroll"><table><thead><tr><th>图谱节点</th><th>层</th><th>上游 / 下游邻居</th><th>故障爆炸半径</th><th>CKA 频次</th><th>掌握状态</th></tr></thead><tbody aria-label="能力矩阵">{visibleNodes.map(node => { const upstreamNodes = knowledge.edges.filter(edge => edge.target === node.id).map(edge => knowledge.nodes.find(candidate => candidate.id === edge.source)?.title).filter(Boolean); const downstreamNodes = knowledge.edges.filter(edge => edge.source === node.id).map(edge => knowledge.nodes.find(candidate => candidate.id === edge.target)?.title).filter(Boolean); return <tr key={node.id} className={selectedNodeId === node.id ? 'selected-row' : ''}><td><button className="matrix-node-button" aria-label={node.title} aria-pressed={selectedNodeId === node.id} onClick={() => chooseNode(node.id)}><span className={`table-node-mark layer-${node.layer}`} />{node.title}</button></td><td>{layerTitles[node.layer]}</td><td><div>↑ {upstreamNodes.join('、') || '无'}</div><div>↓ {downstreamNodes.join('、') || '无'}</div></td><td className="blast-cell">{node.blastRadius}</td><td><span className={`frequency ${node.ckaFrequency}`}><i />{node.ckaFrequency === 'high' ? '高频' : node.ckaFrequency === 'medium' ? '一般' : '低频'}</span></td><td><select aria-label={`${node.title}掌握状态`} value={mastery[node.id] ?? 'unlearned'} onChange={event => onMasteryChange(node.id, event.target.value as MasteryState)}>{MASTERY_STATES.map(state => <option key={state} value={state}>{state === 'unlearned' ? '未学' : state === 'learning' ? '学习中' : '已掌握'}</option>)}</select></td></tr> })}</tbody></table></div></section>
+    </main>
+  </div>
+}

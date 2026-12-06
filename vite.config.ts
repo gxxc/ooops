@@ -40,5 +40,5 @@ function knowledgeGate(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [mdx({}), tailwindcss(), knowledgeGate(), react()],
-  test: { environment: 'node' },
+  test: { environment: 'happy-dom' },
 })
