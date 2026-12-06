@@ -91,6 +91,7 @@ export interface Topic {
   readonly commands?: readonly TopicCommand[]
   readonly symptoms?: readonly string[]
   readonly ckaChecklist?: readonly ChecklistItem[]
+  readonly simulator?: 'scheduler' | 'rollout'
 }
 
 export interface Workflow {

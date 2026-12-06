@@ -203,6 +203,7 @@ export const knowledge: KnowledgeBase = {
       path: 'content/en/docs/concepts/workloads/pods/pod-lifecycle.md',
       anchor: 'pod-phase',
     }],
+    simulator: 'scheduler',
     commands: [{ label: '检查 Pod 事件', command: 'kubectl describe pod demo' }],
     symptoms: ['Pod Pending', 'FailedScheduling'],
     ckaChecklist: [{ id: 'read-pod-events', label: '从 Pod 事件判断是否已进入容器启动阶段' }],

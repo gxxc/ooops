@@ -3,6 +3,7 @@ import type { ComponentType } from 'react'
 import { gradeSelfCheck } from '../../lib/selfCheck'
 import { SITE_VERSION, TOPIC_VIEWS, type GraphNode, type Topic, type TopicView } from '../../types/knowledge'
 import type { LearningState, MasteryState } from '../../types/learningState'
+import { SimulatorPanel } from '../simulator/SimulatorPanel'
 
 export interface TopicPageProps {
   readonly topic: Topic
@@ -61,6 +62,7 @@ export function TopicPage({ topic, nodes, state, onStateChange, initialView = 'm
       {topic.versionDeltas?.map(delta => <div className="version-delta" key={`${delta.from}-${delta.to}`}><strong>版本差异标牌 · {delta.from} → {delta.to}</strong><span>{delta.summary}</span></div>)}
       <div className="truth-source"><strong>锚定版本 N = {SITE_VERSION}</strong><span>英文事实源</span>{topic.truthSources.map(source => <code key={`${source.version}-${source.path}`}>{source.version} / {source.path}{source.anchor ? `#${source.anchor}` : ''}</code>)}</div>
       <div id="topic-content">{Content ? <Content /> : <p>{topic.summary}</p>}</div>
+      {topic.simulator && <SimulatorPanel defaultMode={topic.simulator} />}
       {view === 'cka' && <section id="topic-checklist" className="topic-checklist"><h2>CKA 实操清单</h2>{(topic.ckaChecklist ?? []).map(item => <label key={item.id}><input type="checkbox" checked={Boolean(state.ckaChecklist[topic.id]?.[item.id])} onChange={event => updateChecklist(item.id, event.target.checked)} />{item.label}</label>)}</section>}
       <section id="topic-checks" className="topic-self-checks"><h2>情景微自测</h2>{topic.selfChecks.filter((check): check is NonNullable<typeof check> => Boolean(check)).map(check => { const answer = state.selfCheckAnswers[topic.id]?.[check.id]; const result = gradeSelfCheck(check, answer); return <fieldset key={check.id}><legend>{check.prompt}</legend>{check.options.map(option => <label key={option.id}><input type="radio" name={`${topic.id}-${check.id}`} checked={answer === option.id} onChange={() => updateAnswer(check.id, option.id)} />{option.text}</label>)}{result && <p className={result.correct ? 'answer-correct' : 'answer-wrong'}>{result.correct ? '正确' : `再想想。正确答案：${result.correctOption}`} · {result.explanation}</p>}</fieldset> })}</section>
       {(topic.commands ?? []).map(command => <button className="copy-command article-command" key={command.command} onClick={() => void copy(command.command)}><span>{command.label}</span><code>{command.command}</code><small>{copied === command.command ? '已复制' : '复制'}</small></button>)}
