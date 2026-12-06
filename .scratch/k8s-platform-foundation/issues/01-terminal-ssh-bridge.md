@@ -1,7 +1,7 @@
 Status: ready-for-agent
 Type: implementation
 Spec: `.scratch/k8s-platform-foundation/spec.md`（ADR-0005 记录了终端在专题页的位置）
-Blocked by: 02-frontend-foundation-and-content-gate
+Blocked by: None (can start immediately; Go module lives in bridge/ independent of frontend)
 
 # 专题终端接真实 K8s 集群（SSH 桥接）
 
