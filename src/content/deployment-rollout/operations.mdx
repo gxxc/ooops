@@ -1,0 +1,31 @@
+## 组件故障的影响域
+
+| 故障点 | 现象 | 影响范围 |
+| --- | --- | --- |
+| `kube-controller-manager` 停止 | 新旧 ReplicaSet 副本数不再变化 | 所有 Deployment 停止调谐，但已有 Pod 继续运行 |
+| 新 Pod 探针失败 | 新 RS 的 READY 长期为 0 | 旧副本保持服务，滚动更新挂起 |
+| 镜像拉取失败 | Pod 处于 `ImagePullBackOff` | 新副本无法 Ready，同上 |
+| 节点资源不足 | 新 Pod 一直 Pending | 滚动卡在扩容阶段 |
+| 标签选择器写错 | 新旧 RS 互相抢 Pod | 副本数抖动，可用性下降 |
+
+## 定位顺序：先看控制器有没有在动
+
+```bash
+kubectl rollout status deployment/web
+kubectl get rs -l app=web
+kubectl describe deployment web
+kubectl get pods -l app=web -o wide
+```
+
+`rollout status` 卡住说明控制器推进不下去；`get rs` 里对比新旧 ReplicaSet 的 `DESIRED` / `CURRENT` / `READY` 就能判断停在"扩新"还是"缩旧"；`describe deployment` 的 Events 会给出 `ProgressDeadlineExceeded` 之类的条件。
+
+## 卡住时的处置边界
+
+- **新 Pod 不 Ready**：先查新 Pod 的事件与探针，不要直接缩旧副本，否则可用性会跌破下限。
+- **旧 Pod 退不干净**：查 `Terminating` 状态与 finalizer，确认 kubelet 是否正常上报。
+- **回滚**：`kubectl rollout undo deployment/web` 把期望模板切回上一修订，控制器会反向再滚一次；`--to-revision=N` 可指定历史版本，`revisionHistoryLimit` 决定保留多少个旧 ReplicaSet（默认 10）。
+
+## 不要做的事
+
+- 不要手改 ReplicaSet 的副本数来"救"滚动更新，控制器会立刻改回去。
+- 不要在滚动途中改标签选择器：`.spec.selector` 是不可变字段，必须先删除再重建 Deployment。

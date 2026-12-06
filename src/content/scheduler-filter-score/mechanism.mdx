@@ -1,0 +1,28 @@
+## 调度器只做两件事：过滤，然后打分
+
+`kube-scheduler` 是控制平面的一部分，它只负责给**尚未绑定节点**的 Pod 选一个节点。它不创建容器、不拉镜像、不改 Pod 规格——它只做一次决策，然后把结果通过 **binding** 通知 API Server。
+
+官方文档把节点选择明确拆成两步：
+
+1. **Filtering（过滤）**：找出所有"可行（feasible）"节点，也就是满足 Pod 全部硬性要求的节点。典型过滤插件包括 `PodFitsResources`（节点剩余资源是否够用）、`NodeAffinity`（标签与亲和性是否匹配）、`TaintToleration`（污点是否被容忍）。
+2. **Scoring（打分）**：对通过过滤的节点按启用的打分规则评分，选分数最高的那个。常见规则有 `LeastAllocated`（越空闲分越高）和 `ImageLocality`（节点已缓存镜像分更高）。
+
+## 关键分支：可行节点集合为空
+
+如果过滤后一个节点都不剩，Pod 不会失败，而是**保持未调度状态**，事件里出现 `FailedScheduling`，内容形如 `0/N nodes are available: ...`。只要后续有节点变得可行（例如有 Pod 被删除释放了资源，或者节点去掉了污点），调度器会重新尝试。
+
+## 污点的三种效果
+
+| Effect | 作用阶段 | 语义 |
+| --- | --- | --- |
+| `NoSchedule` | 过滤 | 新 Pod 不允许调度到该节点 |
+| `PreferNoSchedule` | 打分 | 尽量避免，但不强制；仅影响偏好 |
+| `NoExecute` | 过滤 + 驱逐 | 不允许调度，且已在运行的 Pod 会被驱逐 |
+
+`PreferNoSchedule` 是唯一**不参与过滤**的效果——它只会降低节点得分，所以一个只有 `PreferNoSchedule` 污点的节点仍然可能成为最终选择。
+
+## 亲和性的硬约束与软偏好
+
+`nodeSelector` 和 `requiredDuringSchedulingIgnoredDuringExecution` 都属于**过滤阶段**的硬约束：不满足就直接淘汰该节点。`preferredDuringSchedulingIgnoredDuringExecution` 属于**打分阶段**的软偏好：只影响得分，不排除节点。
+
+`IgnoredDuringExecution` 的含义是：Pod 调度之后节点标签再变化，不会触发 Pod 被驱逐。

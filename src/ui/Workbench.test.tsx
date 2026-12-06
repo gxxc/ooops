@@ -50,7 +50,7 @@ it('所选工作流只高亮指定图谱节点与有向边，并在侧栏显示�
 
   expect(container.querySelector('svg g[aria-label="kubelet"]')?.classList.contains('hot')).toBe(true)
   expect(container.querySelector('svg g[aria-label="CoreDNS"]')?.classList.contains('dim')).toBe(true)
-  expect(container.querySelector('.side-section ol')?.textContent).toContain('kube-scheduler 选出合适节点')
+  expect(container.querySelector('.side-section ol')?.textContent).toContain('kube-scheduler watch 到未绑定 Pod，执行 Filter/Score 后通过 API Server 写入绑定结果')
   expect(container.querySelector('svg [data-edge-id="kubectl-to-apiserver"]')?.classList.contains('hot')).toBe(true)
 })
 

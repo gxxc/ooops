@@ -1,0 +1,36 @@
+## 组件故障的影响域
+
+| 故障点 | 现象 | 影响范围 |
+| --- | --- | --- |
+| `kube-scheduler` 停止 | 新 Pod 永远 Pending 且无节点 | 已有 Pod 不受影响；所有新建 Pod 堆积 |
+| API Server 不可达 | 调度器无法 watch 或写回 binding | 调度全量停滞 |
+| 节点 `unschedulable`（已 cordon） | 该节点被过滤掉 | 调度器跳过它，Pod 落到其他节点 |
+| 污点未配容忍 | 事件报 `had untolerated taint` | 仅影响带该污点的节点 |
+| 节点资源不足 | 事件报 `Insufficient cpu/memory` | 需扩容或降低 requests |
+
+## 定位顺序：读事件，而不是猜
+
+```bash
+kubectl describe pod web
+kubectl get nodes --show-labels
+kubectl describe node node-a
+kubectl get pod web -o wide
+```
+
+`describe pod` 的 Events 里，`FailedScheduling` 事件会列出**每个被淘汰节点的具体原因**。这是判断"卡在过滤还是卡在打分"的唯一可靠依据：过滤失败一定会给出拒因，打分阶段不会有失败事件——打分只在可行节点之间排序。
+
+## 常见拒因与对应处置
+
+| 事件里的关键词 | 含义 | 处置方向 |
+| --- | --- | --- |
+| `Insufficient cpu` / `Insufficient memory` | 节点剩余资源不足 | 降低 requests、扩容节点或驱逐其他 Pod |
+| `had untolerated taint` | 节点污点未被容忍 | 加 toleration，或去掉节点污点 |
+| `didn't match Pod's node affinity/selector` | 标签不匹配 | 修正 nodeSelector / affinity 或节点标签 |
+| `node(s) were unschedulable` | 节点已 cordon | `kubectl uncordon` 或换节点 |
+| `preemption: 0/N nodes are available` | 抢占也无法满足 | 集群整体资源不足 |
+
+## 边界提醒
+
+- Pod 处于 Pending **不等于**调度失败：没有可行节点时它会一直等待，而不是被拒绝。
+- `PreferNoSchedule` 污点不会出现在拒因里，因为它只影响打分——节点仍可能被选中。
+- 手动删除 Pod 后若立刻重建，可能撞上旧 Pod 的 `Terminating` 占用的资源，短暂出现 `Insufficient` 属于正常现象。

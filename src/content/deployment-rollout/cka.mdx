@@ -1,0 +1,44 @@
+## 最小 YAML 差异
+
+```yaml
+spec:
+  replicas: 4
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+```
+
+`maxSurge: 1` + `maxUnavailable: 0` 是最保守的组合：更新期间可用副本始终不少于期望值，代价是滚动更慢。
+
+## 高频命令模板
+
+```bash
+kubectl create deployment web --image=nginx:1.26 --replicas=4
+kubectl set image deployment/web web=nginx:1.27
+kubectl rollout status deployment/web
+kubectl rollout history deployment/web
+kubectl rollout undo deployment/web --to-revision=2
+kubectl get rs -l app=web
+kubectl scale deployment web --replicas=6
+kubectl rollout pause deployment/web
+kubectl rollout resume deployment/web
+```
+
+## 推算副本上下界
+
+给定 `replicas=R`、`maxSurge=S`、`maxUnavailable=U`：
+
+- 更新期间同时存在的 Pod 上限 = `R + S`
+- 更新期间可用副本下限 = `R - U`
+- `S` 与 `U` 不能同时为 0
+
+例：`R=4, S=1, U=0` → 最多 5 个 Pod 并存，可用不少于 4 个。`R=4, S=0, U=1` → 最多 4 个 Pod 并存，可用不少于 3 个。
+
+## 自证清单
+
+1. 改镜像后立刻 `rollout status`，确认控制器在推进。
+2. 用 `get rs` 对比新旧 ReplicaSet 的 `DESIRED` 与 `READY`。
+3. 用 `rollout history` 找到上一修订号并成功 `undo`。
+4. 故意把新镜像改成不存在的 tag，观察 `ProgressDeadlineExceeded` 并回滚。

@@ -1,0 +1,26 @@
+## 一条更新命令如何变成新旧 ReplicaSet 的此消彼长
+
+`kubectl set image deployment/web web=nginx:1.27` 只改写了 `Deployment` 对象的 `spec.template`。真正干活的仍是 `kube-controller-manager` 里的 Deployment 控制器：它通过 watch 发现期望状态与当前状态不一致，然后进入调谐循环。
+
+## 控制循环的三步
+
+1. **算 Pod 模板哈希**：控制器对 `spec.template` 求哈希，写进 `pod-template-hash` 标签。模板一变，哈希就变，于是出现一个**新的 ReplicaSet**，旧的 ReplicaSet 保留用于回滚。
+2. **决定新旧副本数**：控制器按 `maxSurge` 和 `maxUnavailable` 算出本轮允许多少个 Pod 同时存在、最少要有多少个可用。
+3. **扩新缩旧**：先把新 ReplicaSet 放大到不超过 surge 上限，等新 Pod 变为 Ready，再把旧 ReplicaSet 缩小到不低于可用下限，如此往复直到旧 RS 归零。
+
+## 两个边界值决定推进节奏
+
+| 字段 | 含义 | 默认值 | 取整方式 |
+| --- | --- | --- | --- |
+| `maxSurge` | 期望副本数之上最多可超出的 Pod 数 | 25% | 百分比向上取整 |
+| `maxUnavailable` | 更新期间最多可不可用的 Pod 数 | 25% | 百分比向下取整 |
+
+两者不能同时为 0：`maxSurge` 为 0 时 `maxUnavailable` 必须大于 0，否则既不能多建 Pod 又不能少服务 Pod，更新永远推不动。
+
+## 为什么更新会卡住
+
+新 Pod 创建成功但始终不 Ready（探针失败、镜像拉取失败、配置缺失），控制器就不能继续缩旧副本——否则可用副本会跌破 `maxUnavailable` 允许的下限。此时 `kubectl rollout status` 会一直等待，超过 `progressDeadlineSeconds`（默认 600 秒）后 Deployment 进入 `ProgressDeadlineExceeded` 状态。
+
+## Rollover：更新途中又被更新
+
+如果在新旧 ReplicaSet 还没收敛时再次修改模板，控制器不会中止当前滚动，而是**继续缩容所有不再匹配最新模板的旧 ReplicaSet**，同时把最新模板对应的 ReplicaSet 扩到期望值。也就是说中途被打断的更新会被最新一次声明覆盖。
