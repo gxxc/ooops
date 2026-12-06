@@ -437,3 +437,107 @@ func TestHealthzJSONContentType(t *testing.T) {
 		t.Errorf("content-type = %q", ct)
 	}
 }
+
+const testOrigin = "http://localhost:5173"
+
+func TestCORSPreflightAllowsTokenless(t *testing.T) {
+	ts, _ := newServer(t, &fakeDialer{session: newFakeSession()}, &fakeHosts{})
+	req, _ := http.NewRequest(http.MethodOptions, ts.URL+"/healthz", nil)
+	req.Header.Set("Origin", testOrigin)
+	req.Header.Set("Access-Control-Request-Method", "GET")
+	req.Header.Set("Access-Control-Request-Headers", "Authorization")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("options: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		t.Fatalf("status = %d, want 2xx", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != testOrigin {
+		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, testOrigin)
+	}
+	if got := resp.Header.Get("Access-Control-Allow-Headers"); !strings.Contains(got, "Authorization") {
+		t.Errorf("Access-Control-Allow-Headers = %q", got)
+	}
+	if got := resp.Header.Get("Access-Control-Allow-Methods"); !strings.Contains(got, "GET") || !strings.Contains(got, "OPTIONS") {
+		t.Errorf("Access-Control-Allow-Methods = %q", got)
+	}
+	if got := resp.Header.Values("Vary"); len(got) == 0 || !strings.Contains(strings.Join(got, ","), "Origin") {
+		t.Errorf("Vary = %v", got)
+	}
+}
+
+func TestCORSHeadersOnAuthorizedHealthz(t *testing.T) {
+	ts, srv := newServer(t, &fakeDialer{session: newFakeSession()}, &fakeHosts{})
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/healthz", nil)
+	req.Header.Set("Origin", testOrigin)
+	req.Header.Set("Authorization", "Bearer "+tokenOf(t, srv))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != testOrigin {
+		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, testOrigin)
+	}
+}
+
+func TestCORSRejectsForeignOriginWithoutEcho(t *testing.T) {
+	ts, srv := newServer(t, &fakeDialer{session: newFakeSession()}, &fakeHosts{})
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/healthz", nil)
+	req.Header.Set("Origin", "https://evil.example.com")
+	req.Header.Set("Authorization", "Bearer "+tokenOf(t, srv))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want empty", got)
+	}
+}
+
+func TestPingAllowsTokenlessProbe(t *testing.T) {
+	ts, _ := newServer(t, &fakeDialer{session: newFakeSession()}, &fakeHosts{})
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/ping", nil)
+	req.Header.Set("Origin", testOrigin)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != testOrigin {
+		t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, testOrigin)
+	}
+	var body map[string]string
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body["status"] != "ok" {
+		t.Errorf("body = %v", body)
+	}
+}
+
+func TestPingRejectsForeignOrigin(t *testing.T) {
+	ts, _ := newServer(t, &fakeDialer{session: newFakeSession()}, &fakeHosts{})
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/ping", nil)
+	req.Header.Set("Origin", "https://evil.example.com")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", resp.StatusCode)
+	}
+}
