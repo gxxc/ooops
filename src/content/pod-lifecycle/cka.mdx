@@ -1,8 +1,70 @@
-## 检查事件与节点归属
+## 考场动作：先取证，再改对象
+
+CKA 的 Pod 题通常不是“会不会写 YAML”，而是能否在几分钟内判断 Pod 停在哪一段，并用最小改动让它跑起来。
+
+### 最小 Pod 清单
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: demo
+  labels:
+    app: demo
+spec:
+  containers:
+    - name: demo
+      image: nginx:1.27
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+      readinessProbe:
+        httpGet:
+          path: /
+          port: 80
+        periodSeconds: 5
+```
+
+### 用命令生成骨架，减少手写错误
+
+```bash
+kubectl run demo --image=nginx:1.27 --dry-run=client -o yaml > pod.yaml
+kubectl apply -f pod.yaml
+```
+
+### 取证三连
 
 ```bash
 kubectl get pod demo -o wide
 kubectl describe pod demo
+kubectl get events --sort-by=.lastTimestamp
 ```
 
-核对 `NODE` 是否为空，再从描述的 `Events` 区域找到最近一次失败的原因。
+`-o wide` 的 `NODE` 列决定你接下来查调度还是查节点。`describe` 的 `Events` 会直接写出 `FailedScheduling` 的具体原因，例如资源不足、污点不容忍或亲和性不匹配。
+
+### 按症状选择动作
+
+| 症状 | 第一动作 | 避免的坑 |
+| --- | --- | --- |
+| `Pending` 且 `NODE` 为空 | 读 `FailedScheduling` 事件，核对资源、污点、亲和性 | 不要先改镜像 |
+| 已绑定节点但 `ContainerCreating` | 查 kubelet 事件、镜像拉取与 CNI | 不要反复删除重建 |
+| `ImagePullBackOff` | 核对镜像名、tag 与仓库凭据 | 不要只看应用日志 |
+| `CrashLoopBackOff` | `kubectl logs` 与 `--previous` | 不要先重启节点 |
+| `Running` 但 `READY 0/1` | 检查 readinessProbe 的路径、端口与启动时间 | 不要误判为调度问题 |
+
+### 修改与验证
+
+```bash
+kubectl edit pod demo
+kubectl delete pod demo --wait=false
+kubectl get pod demo -w
+```
+
+Pod 的多数字段不可原地修改；需要改镜像、资源或探针时，通常删除重建或改上层工作负载。删除后立即用 `-w` 观察新 Pod 的阶段变化，确认它是否越过原来卡住的那一段。
+
+### 时间管理
+
+- 先用 `--dry-run=client -o yaml` 生成骨架，再补必要字段。
+- 一次只改一个约束，改完立即验证，避免多个变量同时变化。
+- 删除卡住的 Pod 用 `--wait=false`，避免终端被阻塞。

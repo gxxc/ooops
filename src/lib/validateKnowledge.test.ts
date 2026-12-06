@@ -64,6 +64,15 @@ it('将检索索引条目映射到节点与专题详情', () => {
     title: '从 Pod 声明到容器启动',
     subtitle: '工作负载与调度控制循环',
     href: '#topic/pod-lifecycle',
-    keywords: ['Pod Pending', 'FailedScheduling', 'kubectl describe pod demo'],
+    keywords: [
+      'Pod Pending',
+      'FailedScheduling',
+      'ContainerCreating',
+      'ImagePullBackOff',
+      'CrashLoopBackOff',
+      'kubectl describe pod demo',
+      'kubectl get pod demo -o wide',
+      'kubectl get events --sort-by=.lastTimestamp',
+    ],
   })
 })

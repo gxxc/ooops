@@ -74,6 +74,9 @@ export interface TopicCommand {
   readonly command: string
 }
 
+export const SIMULATOR_MOUNTS = ['scheduler', 'rollout'] as const
+export type SimulatorMount = typeof SIMULATOR_MOUNTS[number]
+
 export interface ChecklistItem {
   readonly id: string
   readonly label: string
@@ -91,6 +94,7 @@ export interface Topic {
   readonly commands?: readonly TopicCommand[]
   readonly symptoms?: readonly string[]
   readonly ckaChecklist?: readonly ChecklistItem[]
+  readonly simulator?: SimulatorMount
 }
 
 export interface Workflow {

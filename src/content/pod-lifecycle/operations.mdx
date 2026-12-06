@@ -1,3 +1,34 @@
-## 先确定 Pod 停在哪一段
+## 先定位断点，再谈根因
 
-检查 Pod 是否已分配节点，再对照 Pod 事件。未分配节点时，调度事件能提示资源或约束问题。已分配节点后，事件可帮助区分镜像拉取、卷挂载与容器启动问题。
+Pod 排障最常见的时间浪费，是一上来就看应用日志。正确顺序是先确认“链路走到哪一段”，再进入对应组件的取证范围。
+
+### 三步定位法
+
+1. `kubectl get pod demo -o wide`：看 `NODE` 是否为空。为空说明还没完成调度；不为空说明问题在节点侧。
+2. `kubectl describe pod demo`：读 `Conditions` 与 `Events`。`PodScheduled=False` 指向调度；`PodReadyToStartContainers=False` 指向沙箱或网络；`Ready=False` 指向容器启动或探针。
+3. 按阶段换工具：调度问题看 scheduler 事件；节点问题看 kubelet 日志与 `crictl`；API 写入问题看 API Server 与 etcd。
+
+### 故障影响域
+
+| 组件或环节 | 可观察症状 | 爆炸半径 | 排障边界 |
+| --- | --- | --- | --- |
+| kube-apiserver | 所有写请求失败或超时，`kubectl` 卡住 | 集群级：新变更全部受阻，已运行 Pod 继续跑 | 先看 API Server 就绪状态与到 etcd 的连接 |
+| etcd | API Server 写入报错，租约与状态无法提交 | 集群级：失去法定多数后无法提交任何状态 | 查成员健康、磁盘延迟与 quorum，不要只看单个成员 |
+| kube-scheduler | 新 Pod 长期 `Pending`，事件为 `FailedScheduling` | 只影响尚未绑定的新 Pod，已运行 Pod 不受影响 | 从事件里的过滤原因逐条核对资源、污点与亲和性 |
+| kube-controller-manager | 副本数不再收敛，Deployment/ReplicaSet 不推进 | 受该控制器管理的对象失去调谐 | 确认控制器是否在运行、是否有 leader |
+| kubelet | 节点 `NotReady`，本节点 Pod 状态停止更新 | 节点级：该节点上的 Pod 调谐与状态上报受影响 | 查 kubelet 日志、节点 conditions 与运行时套接字 |
+| 容器运行时 | `ContainerCreating` 卡住或容器无法停止 | 节点级：该节点上镜像拉取、容器创建与停止失败 | 用 `crictl` 检查运行时与镜像仓库连通性 |
+| CNI | 沙箱创建后网络配置失败，`PodReadyToStartContainers=False` | 节点级：新 Pod 无法建网 | 查 CNI 插件日志与节点网络配置 |
+
+### 高频误判
+
+- **把 `ContainerCreating` 当成调度失败**：它已经绑定节点，问题在 kubelet 与运行时。
+- **把 `CrashLoopBackOff` 当成节点故障**：容器已经能启动，问题在应用进程或配置。
+- **看到 `Running` 就认为可服务**：`Running` 不代表 `Ready`；探针未通过时不会进入 Service 后端。
+- **Pod 删除后 `Terminating` 卡住**：检查 finalizer 与优雅终止期限，而不是反复删除。
+
+### 生产处置原则
+
+- 先止损再定位：滚动更新卡住时优先暂停或回滚，避免新旧版本长期混合。
+- 控制爆炸半径：节点级故障优先 cordon/drain，把影响限制在单节点。
+- 保留现场：删除 Pod 前先导出 `describe`、事件与容器日志，否则重建后证据消失。

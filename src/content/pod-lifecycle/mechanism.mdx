@@ -1,3 +1,55 @@
-## Pod 声明如何到达节点
+## 一条 kubectl 命令不是“创建容器”
 
-API Server 接受 Pod 声明后，调度器为尚未分配节点的 Pod 选择节点并绑定。目标节点上的 kubelet 从 API 读取分配给自己的 Pod，并通过容器运行时启动容器。
+`kubectl apply -f pod.yaml` 提交的是一份期望状态。API Server 接受对象后，后续由多个控制循环接力，才把它变成节点上真实运行的进程。理解这条链路的诀窍，是始终问：此刻状态停在哪一段，最后一个成功写回状态的组件是谁。
+
+| 阶段 | 主要组件 | 写入或观察到的状态 |
+| --- | --- | --- |
+| 提交与准入 | kubectl → kube-apiserver | 请求通过认证、授权与准入，对象进入 API |
+| 持久化 | kube-apiserver → etcd | Pod 对象落盘，`spec.nodeName` 为空 |
+| 调度绑定 | kube-scheduler | Filter/Score 选出节点，绑定结果写回 `spec.nodeName` |
+| 节点调谐 | kubelet | watch 到分配给本节点的 Pod，挂载卷并调用 CRI |
+| 运行时落地 | containerd 等 CRI 运行时 | 创建 Pod 沙箱、配置 CNI 网络、拉取镜像并启动容器 |
+| 状态回写 | kubelet → kube-apiserver | 上报容器状态与 Pod conditions |
+
+### 第 1 段：API 接受声明
+
+API Server 是唯一直接读写 etcd 的组件。它先做认证、授权，再执行变更型与校验型准入；通过后把 Pod 对象写入 etcd，并立即向客户端返回“已接受”，此时 Pod 还没有节点。
+
+> 这一段失败的表现是请求本身失败：`kubectl` 报连接错误、401/403、准入拒绝或 API Server 5xx。此时查 Pod 事件没有意义，因为对象可能根本没有落盘。
+
+### 第 2 段：调度器只负责选节点
+
+kube-scheduler 通过 watch 观察 `spec.nodeName` 为空的 Pod，然后执行两个核心步骤：
+
+- **Filtering**：排除不能运行该 Pod 的节点，例如资源不足、污点不容忍、亲和性不匹配。
+- **Scoring**：在可行节点中按插件权重打分，选择最高分节点。
+
+选定后，调度器通过 API Server 写入绑定结果（Bind）。Pod 一生只被调度一次；绑定后如果节点崩溃，这个 Pod 不会被“改派”，而是由上层控制器创建替代 Pod。
+
+### 第 3 段：kubelet 负责“落节点”
+
+kubelet 观察绑定到本节点的 Pod，按顺序完成：
+
+1. 准入与卷挂载：确认 Pod 可以在本节点运行，并把所需卷挂载到沙箱。
+2. 创建沙箱：通过 CRI 请求容器运行时创建 Pod 沙箱，并由 CNI 配置网络。
+3. 置位 `PodReadyToStartContainers`：沙箱、网络、卷挂载与（如请求）动态资源分配完成后，kubelet 把该 condition 置为 `True`。
+4. 拉取镜像并创建容器：镜像拉取与容器创建发生在这个 condition 之后。
+
+这是排障时最容易混淆的边界：**`PodReadyToStartContainers=True` 只说明沙箱和网络就绪，并不代表镜像已拉到、容器已启动。**
+
+### 第 4 段：Pod phase 与容器状态不是一回事
+
+Pod 的 `phase` 是高层摘要，只有 `Pending`、`Running`、`Succeeded`、`Failed`、`Unknown` 五种：
+
+- `Pending` 包含等待调度与等待镜像下载等时间。
+- `Running` 表示 Pod 已绑定节点、所有容器已创建，且至少一个容器仍在运行或正在启动/重启。
+
+而 `kubectl get pod` 里看到的 `ContainerCreating`、`ImagePullBackOff`、`CrashLoopBackOff` 属于展示用的 Status，不是 phase。容器自身只有 `Waiting`、`Running`、`Terminated` 三种状态。
+
+### 第 5 段：状态回写与就绪
+
+kubelet 周期性调谐期望状态与实际容器状态，并把结果写回 API Server。Pod 的 `Ready` condition 需要容器就绪；配置了 `readinessProbe` 时，探针失败只会把 Pod 从 Service 后端摘除，不会重启容器。`livenessProbe` 失败才会触发重启。
+
+### 一句话心智模型
+
+**kubectl 提交期望 → API Server 落盘 → 调度器绑定节点 → kubelet 调谐 → 运行时启动容器 → kubelet 回写状态。** 任意一段断裂，后一段都不会发生。

@@ -1,0 +1,50 @@
+## 最小 YAML 差异
+
+```yaml
+spec:
+  nodeSelector:
+    disktype: ssd
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: gpu
+      effect: NoSchedule
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: disktype
+                operator: In
+                values: [ssd]
+```
+
+`nodeSelector` 是亲和性的简写形式；两者同时存在时**都要满足**（逻辑与）。
+
+## 高频命令模板
+
+```bash
+kubectl get pods --field-selector=status.phase=Pending
+kubectl describe pod web | grep -A5 Events
+kubectl get nodes --show-labels
+kubectl taint nodes node-c dedicated=gpu:NoSchedule
+kubectl taint nodes node-c dedicated=gpu:NoSchedule-
+kubectl cordon node-a
+kubectl uncordon node-a
+kubectl label node node-b disktype=ssd
+```
+
+注意 `kubectl taint ... key-` 末尾的减号表示**移除**污点。
+
+## 判断"过滤失败"还是"打分落选"
+
+- 事件里出现 `FailedScheduling` 且带 `0/N nodes are available: ...` → **过滤阶段**没有可行节点，每个节点都有具体拒因。
+- 事件里没有失败记录但 Pod 已绑定节点 → 过滤通过，**打分阶段**选出了最高分节点。
+- `PreferNoSchedule` 只会降低得分，**永远不会**导致 `FailedScheduling`。
+
+## 自证清单
+
+1. 造一个资源请求超过所有节点的 Pod，确认事件里出现 `Insufficient` 且 Pod 保持 Pending。
+2. 给节点加 `NoSchedule` 污点，确认 Pod 报 `had untolerated taint`；补上 toleration 后确认能被调度。
+3. 把 toleration 的 effect 改成不匹配，确认仍然被过滤掉。
+4. 用 `nodeSelector` 指定不存在的标签，确认 Pod 一直 Pending 且事件指出标签不匹配。
