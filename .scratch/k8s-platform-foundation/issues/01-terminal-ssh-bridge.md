@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 Type: implementation
 Spec: `.scratch/k8s-platform-foundation/spec.md`（ADR-0005 记录了终端在专题页的位置）
 Blocked by: None (can start immediately; Go module lives in bridge/ independent of frontend)
@@ -42,3 +42,5 @@ Blocked by: None (can start immediately; Go module lives in bridge/ independent 
 4. **命令记录联动**：将执行过的命令文本、时间戳与关联「专题」写入本地学习状态「命令记录」（不含凭据），支持 JSON 导出。
 5. **主机清单与拓扑**：主机清单存储在**独立本地配置文件**（如 `~/.ooops/hosts.yaml` 或桥接同目录配置），支持多主机切换、**自定义端口**及 **`~/.ssh/config` ProxyJump 跳板机**。
 6. **跨端支持与降级**：同时支持本机 VMware 虚拟机与远程服务器，不依赖 WSL；未启动「终端桥接」时，「专题终端」自动退化为客户端模拟应答。
+
+合入 commit：`cca4b5c`（main，2026-12-07）

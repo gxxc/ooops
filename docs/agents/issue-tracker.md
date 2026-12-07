@@ -16,6 +16,20 @@
 - 技能要求“发布到 issue tracker”时，在 `.scratch/<feature-slug>/` 下创建文件。
 - 技能要求“获取 ticket”时，读取指定文件；用户通常会直接提供路径或编号。
 
+## 关闭 ticket
+
+> 本节是用户额外增加的约定，不属于 `/setup-matt-pocock-skills` 官方模板内容。
+
+`implement-spec` 第 8 步要求按 issue tracker 的方式 resolve 每张票。官方本地模板只把关闭约定写在下面的 Wayfinding 小节，普通 ticket 没有对应动作；triage 五个标签里也没有终态。
+
+关闭一张 ticket：
+
+1. 逐条勾选验收项：`- [ ]` 改为 `- [x]`
+2. 把 `Status:` 行改为 `resolved`
+3. 在 `## Answer` 下记录落地位置（合入的 commit）
+
+`resolved` 沿用 Wayfinding 小节已有的词，不新增状态。
+
 ## Wayfinding
 
 - Map：`.scratch/<effort>/map.md`
