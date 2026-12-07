@@ -22,6 +22,7 @@ export const knowledge: KnowledgeBase = {
     description: '通过 kubeconfig 连接 API Server。',
     layer: 'user-ops',
     blastRadius: '当前操作者无法提交或检查资源。',
+    symptoms: ['连接 API Server 失败', '认证失败', '权限不足'],
     ckaFrequency: 'high',
   }, {
     id: 'kube-apiserver',
@@ -31,6 +32,7 @@ export const knowledge: KnowledgeBase = {
     description: '处理集群 API 请求，读写 etcd。',
     layer: 'control-plane',
     blastRadius: 'API 不可用时新变更和依赖 API 的控制循环受阻。',
+    symptoms: ['API 请求超时', '认证或授权失败', 'watch 连接断开'],
     ckaFrequency: 'high',
   }, {
     id: 'kube-scheduler',
@@ -40,6 +42,7 @@ export const knowledge: KnowledgeBase = {
     description: '为待调度的 Pod 选择节点。',
     layer: 'control-plane',
     blastRadius: '没有节点绑定的新 Pod 无法完成调度。',
+    symptoms: ['FailedScheduling', 'untolerated taint', 'node affinity 不匹配'],
     ckaFrequency: 'high',
   }, {
     id: 'kube-controller-manager',
@@ -49,6 +52,7 @@ export const knowledge: KnowledgeBase = {
     description: '运行副本与节点等控制循环。',
     layer: 'control-plane',
     blastRadius: '受影响的控制循环停止调谐，期望状态与实际状态出现偏差。',
+    symptoms: ['副本不收敛', '节点控制器停止调谐', 'Deployment 更新卡住'],
     ckaFrequency: 'medium',
   }, {
     id: 'etcd',
@@ -58,6 +62,7 @@ export const knowledge: KnowledgeBase = {
     description: '保存集群 API 对象状态。',
     layer: 'control-plane',
     blastRadius: '失去法定多数后，集群状态无法提交更新。',
+    symptoms: ['集群状态无法提交更新', '失去法定多数', '磁盘写满'],
     ckaFrequency: 'high',
   }, {
     id: 'cloud-controller-manager',
@@ -67,6 +72,7 @@ export const knowledge: KnowledgeBase = {
     description: '对接云厂商的节点、路由和负载均衡。',
     layer: 'control-plane',
     blastRadius: '依赖云厂商的节点初始化和负载均衡调谐可能停滞。',
+    symptoms: ['节点初始化停滞', 'LoadBalancer 无法调谐'],
     ckaFrequency: 'low',
   }, {
     id: 'kubelet',
@@ -77,6 +83,7 @@ export const knowledge: KnowledgeBase = {
     description: '在节点上调谐分配给该节点的 Pod。',
     layer: 'worker',
     blastRadius: '单节点的 Pod 调谐及状态上报受影响。',
+    symptoms: ['ContainerCreating', 'ImagePullBackOff', 'CrashLoopBackOff'],
     ckaFrequency: 'high',
   }, {
     id: 'pod',
@@ -86,6 +93,7 @@ export const knowledge: KnowledgeBase = {
     description: '承载一组共享网络和存储的容器。',
     layer: 'worker',
     blastRadius: '单个副本不可用，服务容量取决于其余副本。',
+    symptoms: ['Pending', 'CrashLoopBackOff', 'OOMKilled'],
     ckaFrequency: 'high',
   }, {
     id: 'kube-proxy',
@@ -95,6 +103,7 @@ export const knowledge: KnowledgeBase = {
     description: '为 Service 在节点上编程转发规则。',
     layer: 'worker',
     blastRadius: '节点上的 Service 转发规则可能过时。',
+    symptoms: ['Service 转发规则过时', '节点上访问 ClusterIP 失败'],
     ckaFrequency: 'high',
   }, {
     id: 'container-runtime',
@@ -104,6 +113,7 @@ export const knowledge: KnowledgeBase = {
     description: '通过 CRI 创建 Pod 沙箱和容器。',
     layer: 'worker',
     blastRadius: '单节点上的镜像拉取、创建和停止容器可能失败。',
+    symptoms: ['镜像拉取失败', '容器创建失败', '沙箱创建失败'],
     ckaFrequency: 'medium',
   }, {
     id: 'external-traffic',
@@ -113,6 +123,7 @@ export const knowledge: KnowledgeBase = {
     description: '通过 Ingress 或 NodePort 引入流量。',
     layer: 'worker',
     blastRadius: '关联入口的外部客户端访问失败。',
+    symptoms: ['外部客户端访问失败', '入口超时'],
     ckaFrequency: 'high',
   }, {
     id: 'coredns',
@@ -122,6 +133,7 @@ export const knowledge: KnowledgeBase = {
     description: '解析 Service 和 Pod 的集群域名。',
     layer: 'add-on',
     blastRadius: '使用集群 DNS 的工作负载无法完成新的域名解析。',
+    symptoms: ['集群域名解析失败', '解析超时'],
     ckaFrequency: 'high',
   }, {
     id: 'cni',
@@ -131,6 +143,7 @@ export const knowledge: KnowledgeBase = {
     description: '为 Pod 配置网络接口和地址。',
     layer: 'add-on',
     blastRadius: '受影响节点的新 Pod 无法建网，现有连通性视故障而定。',
+    symptoms: ['Pod 网络未就绪', '跨节点 Pod 不通'],
     ckaFrequency: 'high',
   }, {
     id: 'ingress-controller',
@@ -140,6 +153,7 @@ export const knowledge: KnowledgeBase = {
     description: '根据 Ingress 配置 HTTP(S) 路由。',
     layer: 'add-on',
     blastRadius: '控制器管理的入口无法更新，数据面故障时流量中断。',
+    symptoms: ['Ingress 规则不匹配', '入口返回 502/503'],
     ckaFrequency: 'high',
   }, {
     id: 'metrics-server',
@@ -149,11 +163,13 @@ export const knowledge: KnowledgeBase = {
     description: '提供 CPU 和内存资源使用指标。',
     layer: 'add-on',
     blastRadius: 'kubectl top 与依赖资源指标的 HPA 受影响。',
+    symptoms: ['kubectl top 不可用', 'HPA 无法获取指标'],
     ckaFrequency: 'medium',
   }, {
     id: 'deployment',
     domainId: 'workload-scheduling',
     topicId: 'deployment-rollout',
+    topicView: 'mechanism',
     title: 'Deployment',
     description: '声明 Pod 模板与副本数，驱动 ReplicaSet 滚动更新。',
     layer: 'control-plane',
@@ -163,6 +179,7 @@ export const knowledge: KnowledgeBase = {
     id: 'replicaset',
     domainId: 'workload-scheduling',
     topicId: 'deployment-rollout',
+    topicView: 'mechanism',
     title: 'ReplicaSet',
     description: '按 selector 维持指定数量的 Pod 副本。',
     layer: 'control-plane',
@@ -172,6 +189,7 @@ export const knowledge: KnowledgeBase = {
     id: 'rolling-update',
     domainId: 'workload-scheduling',
     topicId: 'deployment-rollout',
+    topicView: 'mechanism',
     title: '滚动更新状态推进',
     description: '按 maxSurge 与 maxUnavailable 扩缩新旧 ReplicaSet。',
     layer: 'control-plane',
@@ -181,6 +199,7 @@ export const knowledge: KnowledgeBase = {
     id: 'taint-toleration',
     domainId: 'workload-scheduling',
     topicId: 'scheduler-filter-score',
+    topicView: 'mechanism',
     title: 'Taint / Toleration',
     description: '标记节点排斥策略，并声明 Pod 是否可容忍。',
     layer: 'control-plane',
@@ -190,6 +209,7 @@ export const knowledge: KnowledgeBase = {
     id: 'node-affinity',
     domainId: 'workload-scheduling',
     topicId: 'scheduler-filter-score',
+    topicView: 'mechanism',
     title: 'Node Affinity',
     description: '用标签与表达式约束 Pod 可落到的节点。',
     layer: 'control-plane',
@@ -199,6 +219,7 @@ export const knowledge: KnowledgeBase = {
     id: 'scheduler-score',
     domainId: 'workload-scheduling',
     topicId: 'scheduler-filter-score',
+    topicView: 'mechanism',
     title: 'Filter / Score 调度链',
     description: '过滤不可行节点并为剩余节点打分排序。',
     layer: 'control-plane',

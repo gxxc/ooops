@@ -55,6 +55,9 @@ export function validateKnowledge(knowledge: KnowledgeBase, viewFiles?: Readonly
     for (const delta of node.versionDeltas ?? []) {
       for (const source of delta.truthSources) validateTruthSource(source, `nodes.${node.id}.versionDeltas.${delta.from}-${delta.to}`)
     }
+    for (const symptom of node.symptoms ?? []) {
+      if (typeof symptom !== 'string' || symptom.trim().length === 0) report('invalid-symptom', `nodes.${node.id}.symptoms`, '节点症状必须是非空字符串数组')
+    }
   }
 
   for (const edge of knowledge.edges) {
