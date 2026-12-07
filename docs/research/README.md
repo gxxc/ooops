@@ -15,15 +15,25 @@
 
 ## 深度要求
 
-每一步必须写到**软件实现级**。不合格的写法与合格的写法对比：
+每一步必须写到**软件级**：说清是哪个软件、通过什么接口、做什么事。不追软件内部的函数名与行号。
+
+| 层级 | 例子 | 判定 |
+| --- | --- | --- |
+| 组件级 | scheduler 把 Pod 绑定到节点，kubelet 拉起容器 | ✗ 太浅 |
+| **软件级** | kubelet 通过 CRI 的 `RunPodSandbox` 让容器运行时创建 Pod 沙箱；运行时在此期间调用 CNI 插件为沙箱网络命名空间配置 IP 与路由 | ✓ 目标 |
+| 函数级 | `kubeGenericRuntimeManager.SyncPod` → `computePodActions` → `createPodSandbox`，行号 1583-1790 | ✗ 过深 |
+
+不合格与合格的写法对比：
 
 | 不合格 | 合格 |
 | --- | --- |
-| scheduler 把 Pod 绑定到节点 | kube-scheduler 的 `ScheduleOne` 从 `SchedulingQueue` 取出 Pod → `schedulercache` 快照 → Filter 插件链逐节点过滤 → Score 插件链打分 → `Reserve` → `Bind` 通过 `binder` 写回 `spec.nodeName` |
-| kubelet 拉起容器 | kubelet 的 `SyncPod` → `kuberuntime_manager.SyncPod` → `computePodActions` 算出该做的动作 → `startContainer` → 调 CRI `CreateContainer` / `StartContainer` |
-| 运行时配置网络 | 容器运行时在 `RunPodSandbox` 期间调用 CNI 插件的 `ADD` 命令，为沙箱网络命名空间配置 IP 与路由 |
+| scheduler 把 Pod 绑定到节点 | kube-scheduler 从调度队列取出未绑定 Pod，完成过滤与打分后，通过 API Server 的 `binding` 子资源写回 `spec.nodeName` |
+| kubelet 拉起容器 | kubelet 确认 Pod 可在本节点运行并完成卷挂载后，通过 CRI 的 `RunPodSandbox` 创建沙箱，再经 `CreateContainer` 与 `StartContainer` 启动容器 |
+| 运行时配置网络 | 容器运行时在处理 `RunPodSandbox` 期间调用 CNI 插件，为沙箱网络命名空间配置 IP 与路由 |
 
-判断标准：**能否指出具体是哪个二进制、哪个函数、哪条接口在做事**。只说组件名不算达标。
+判断标准：**能否指出哪个软件通过哪条接口在做事**。只说组件名不算达标；软件内部的函数调用链不需要写。
+
+接口契约（如 CRI 的 `RunPodSandbox` / `CreateContainer` / `StartContainer` / `PullImage`、API Server 的 `binding` 子资源）属于软件级，**必须写**；实现这些接口的内部函数名**不写**。
 
 ## 文档结构
 
@@ -41,8 +51,8 @@
 ## 步骤
 ### 步骤 N：<动作名>
 - **执行者**：<组件 id>（必须是架构图节点 id）
-- **入口**：<函数或接口>
-- **动作**：<做了什么，写到实现级>
+- **入口**：<软件 + 接口，如 kubelet → CRI `RunPodSandbox`>
+- **动作**：<做了什么，写到软件级>
 - **写入/观察的状态**：<具体的 API 字段、condition 或事件>
 - **依据**：doc: ... / src: ...
 - **失败表现**：<这一步断裂时观察到什么>
@@ -61,8 +71,16 @@
 
 - 每条论断必须带 `doc:` 或 `src:` 引用。**没有引用的论断一律视为未验证**。
 - 引用官方文档时必须标版本号；跨版本行为差异要同时引两个版本。
-- 源码引用优先给「文件路径 :: 函数名」，行号作为辅助（行号会随版本漂移）。
+- 源码引用给「文件路径 :: 接口名或类型名」，**不要求行号**（行号随版本漂移，维护成本高于收益）。引用内部函数名仅在说明「该行为由哪个接口的实现承担」时使用，不作为深度指标。
 - 事实源里查不到的内容，写进「未覆盖与存疑」，**不要用记忆补全**。
+
+## 事实源的使用优先级
+
+1. **官方文档为基准**：机制语义、condition 定义、phase 定义、跨版本差异以官方文档为准。
+2. **CRI 接口定义为第二基准**：`staging/src/k8s.io/cri-api/pkg/apis/runtime/v1/api.proto` 给出运行时接口契约，用于确认「哪个软件通过哪条接口」。
+3. **kubelet 与 scheduler 源码为可选补充**：仅在官方文档与接口定义都无法确认时查阅，不作为梳理的必做步骤。
+
+`runc` 一层属于 containerd 内部实现，当前事实源覆盖不到。追到 CRI 接口即止，并在「未覆盖与存疑」中显式标注。
 
 ## 审查流程
 
