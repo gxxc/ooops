@@ -41,6 +41,7 @@ export interface GraphNode {
   readonly description: string
   readonly layer: NodeLayer
   readonly blastRadius: string
+  readonly symptoms?: readonly string[]
   readonly ckaFrequency: CkaFrequency
   readonly versionDeltas?: readonly VersionDelta[]
 }
