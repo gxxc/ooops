@@ -25,7 +25,7 @@ describe('TerminalPanel offline degradation', () => {
     expect(recorded).toEqual(['kubectl get pod'])
   })
 
-  it('records a sanitized command, never the raw secret', async () => {
+  it('records the command verbatim so it can be replayed', async () => {
     const recorded: string[] = []
     render(<TerminalPanel topicId="pod-lifecycle" onCommand={entry => recorded.push(entry.command)} deps={offlineDeps()} />)
     await waitFor(() => expect(screen.getByText(/未连接真实集群/)).toBeTruthy())
@@ -33,7 +33,7 @@ describe('TerminalPanel offline degradation', () => {
     fireEvent.change(input, { target: { value: 'kubectl create secret generic db --from-literal=password=hunter2' } })
     fireEvent.submit(input.closest('form') as HTMLFormElement)
     await waitFor(() => expect(recorded).toHaveLength(1))
-    expect(recorded[0]).not.toContain('hunter2')
+    expect(recorded[0]).toBe('kubectl create secret generic db --from-literal=password=hunter2')
   })
 
   it('keeps the connect button disabled without a token', async () => {

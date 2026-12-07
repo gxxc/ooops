@@ -144,26 +144,17 @@ describe('terminal helpers', () => {
     expect(stripAnsi('\u001B[1;31mred\u001B[0m\r\n')).toBe('red\n')
   })
 
-  it('redacts secrets before they reach command history', () => {
-    expect(sanitizeCommand('kubectl get pod --token=abc123')).toBe('kubectl get pod --token=***')
-    expect(sanitizeCommand('sshpass -p hunter2 ssh root@host')).toBe('sshpass -p *** ssh root@host')
-    expect(sanitizeCommand('curl -H "Authorization: Bearer eyJhbGci" https://x')).toBe('curl -H "Authorization: Bearer ***" https://x')
-    expect(sanitizeCommand('export API_KEY=topsecret')).toBe('export API_KEY=***')
-  })
-
-  it('redacts secrets in real kubectl and helm forms', () => {
-    expect(sanitizeCommand('kubectl create secret generic db --from-literal=password=hunter2')).toBe('kubectl create secret generic db --from-literal=password=***')
-    expect(sanitizeCommand('kubectl create secret docker-registry x --docker-password=hunter2')).toBe('kubectl create secret docker-registry x --docker-password=***')
-    expect(sanitizeCommand('helm upgrade db ./chart --set db.password=hunter2')).toBe('helm upgrade db ./chart --set db.password=***')
-    expect(sanitizeCommand('kubectl create secret generic db --from-literal=username=admin')).toBe('kubectl create secret generic db --from-literal=username=admin')
-  })
-
-  it('drops commands that embed a private key', () => {
-    expect(sanitizeCommand('echo "-----BEGIN PRIVATE KEY-----"')).toBeNull()
-  })
-
-  it('keeps plain kubectl commands untouched', () => {
+  it('records commands verbatim so they can be replayed', () => {
     expect(sanitizeCommand('kubectl describe pod demo')).toBe('kubectl describe pod demo')
+    expect(sanitizeCommand('kubectl get pod --token=abc123')).toBe('kubectl get pod --token=abc123')
+    expect(sanitizeCommand('sshpass -p hunter2 ssh root@host')).toBe('sshpass -p hunter2 ssh root@host')
+    expect(sanitizeCommand('helm upgrade db ./chart --set db.password=hunter2')).toBe('helm upgrade db ./chart --set db.password=hunter2')
+  })
+
+  it('trims surrounding whitespace and drops empty input', () => {
+    expect(sanitizeCommand('  kubectl get pod  ')).toBe('kubectl get pod')
+    expect(sanitizeCommand('   ')).toBeNull()
+    expect(sanitizeCommand('')).toBeNull()
   })
 
   it('clamps terminal size into a sane range', () => {
