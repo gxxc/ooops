@@ -151,7 +151,7 @@ export default function App() {
       <a className={route.page === 'workbench' ? 'top-link active' : 'top-link'} href={buildHash({ page: 'workbench', mode: route.mode })}>工作台</a>
       <a className={route.page === 'topic' ? 'top-link active' : 'top-link'} href={topicHref(topic?.id ?? knowledge.topics[0]?.id ?? '')}>专题</a>
       <span className="top-spacer" />
-      <div className="mode-switcher" aria-label="视图模式">
+      <div className="mode-switcher" aria-label="任务视角">
         {(Object.keys(MODE_LABELS) as ModeId[]).map(id => <button key={id} className={mode === id ? 'mode-button selected' : 'mode-button'} aria-pressed={mode === id} onClick={() => navigate({ ...route, mode: id })}>{MODE_LABELS[id]}</button>)}
       </div>
       <button className="icon-button search-button" onClick={() => setSearchOpen(true)} aria-label="搜索"><span>⌕</span><kbd>⌘ K</kbd></button>
@@ -161,7 +161,7 @@ export default function App() {
     </header>
 
     {route.page === 'topic' && topic
-      ? <TopicPage key={topic.id} mode={mode} entryNodeId={entryNode?.id} topic={topic} nodes={topicNodes} state={state} onStateChange={updateState} initialView={route.view ?? manualTopicViews.get(topic.id) ?? entryView} viewContent={viewContent} onViewChange={onViewChange} />
+      ? <TopicPage key={topic.id} topic={topic} nodes={topicNodes} state={state} onStateChange={updateState} initialView={route.view ?? manualTopicViews.get(topic.id) ?? entryView} viewContent={viewContent} onViewChange={onViewChange} />
       : <Workbench mastery={state.mastery} onMasteryChange={onMasteryChange} topicId={route.topicId} nodeId={route.nodeId} workflowId={route.workflowId} mode={mode} onSelectionChange={onSelectionChange} />}
 
     {(importMessage || persistenceError) && <div role="status" className="import-status" onClick={() => setImportMessage('')}>{persistenceError ? '本地存储写入失败，状态可能未保存' : importMessage}</div>}
