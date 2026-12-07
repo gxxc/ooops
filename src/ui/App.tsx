@@ -8,9 +8,7 @@ import type { MasteryState } from '../types/learningState'
 import Workbench, { type WorkbenchSelection } from './Workbench'
 import { TopicPage } from './topic/TopicPage'
 import { SearchPanel } from './search/SearchPanel'
-
-const modeLabels = { learn: '学习模式', fault: '故障排查模式', cka: 'CKA 冲刺模式' } as const
-type ModeId = keyof typeof modeLabels
+import { MODE_LABELS, manualTopicViews, resolveTopicEntryView, type ModeId } from './taskLens'
 
 const mdxModules = import.meta.glob<{ default: ComponentType }>('../content/**/*.mdx', { eager: true })
 
@@ -31,6 +29,7 @@ interface Route {
   readonly domainId?: string
   readonly workflowId?: string
   readonly mode?: ModeId
+  readonly from?: string
 }
 
 function parseRoute(hash: string): Route {
@@ -38,11 +37,12 @@ function parseRoute(hash: string): Route {
   const segments = pathPart.split('/').filter(Boolean)
   const params = new URLSearchParams(queryPart)
   const modeParam = params.get('mode')
-  const mode = modeParam && modeParam in modeLabels ? (modeParam as ModeId) : undefined
+  const mode = modeParam && modeParam in MODE_LABELS ? (modeParam as ModeId) : undefined
+  const from = params.get('from') ?? undefined
   if (segments[0] === 'topic' && segments[1]) {
     const view = segments[2]
     const viewId = view && (view in TOPIC_VIEWS || view === 'terminal') ? (view as TopicView | 'terminal') : undefined
-    return { page: 'topic', topicId: segments[1], view: viewId, mode }
+    return { page: 'topic', topicId: segments[1], view: viewId, mode, from }
   }
   if (segments[0] === 'node' && segments[1]) return { page: 'workbench', nodeId: segments[1], mode }
   if (segments[0] === 'domain' && segments[1]) return { page: 'workbench', domainId: segments[1], mode }
@@ -53,6 +53,7 @@ function parseRoute(hash: string): Route {
 function buildHash(route: Route): string {
   const params = new URLSearchParams()
   if (route.mode && route.mode !== 'learn') params.set('mode', route.mode)
+  if (route.page === 'topic' && route.from) params.set('from', route.from)
   const query = params.toString()
   const suffix = query ? `?${query}` : ''
   if (route.page === 'topic' && route.topicId) {
@@ -72,10 +73,10 @@ export default function App() {
   const [searchIndex, setSearchIndex] = useState<readonly SearchIndexEntry[]>([])
   const [importMessage, setImportMessage] = useState('')
   const route = useMemo(() => parseRoute(hash), [hash])
+  const mode = route.mode ?? 'learn'
   const topic = knowledge.topics.find(item => item.id === route.topicId)
   const topicNodes = useMemo(() => (topic ? knowledge.nodes.filter(node => node.topicId === topic.id) : []), [topic])
   const viewContent = useMemo(() => (topic ? resolveViewContent(topic.views) : {}), [topic])
-  const viewParam = route.view ?? 'mechanism'
 
   useEffect(() => {
     const onHashChange = () => setHash(window.location.hash)
@@ -128,14 +129,30 @@ export default function App() {
     }
   }
 
+  const entryNode = route.from ? knowledge.nodes.find(node => node.id === route.from) : undefined
+  const entryView = resolveTopicEntryView(entryNode, mode)
+
+  const topicHref = (topicId: string) => buildHash({
+    page: 'topic',
+    topicId,
+    view: route.page === 'topic' && route.topicId === topicId ? route.view : manualTopicViews.get(topicId),
+    from: route.page === 'topic' && route.topicId === topicId ? route.from : route.nodeId,
+    mode: route.mode,
+  })
+
+  const onViewChange = (view: TopicView | 'terminal') => {
+    if (topic) manualTopicViews.set(topic.id, view)
+    navigate({ page: 'topic', topicId: topic?.id, view, mode: route.mode, from: route.from })
+  }
+
   return <div className="app-shell">
     <header className="topbar">
       <a className="brand" href="#workbench" aria-label="OOOPS 工作台">OOOPS<span>·</span></a>
       <a className={route.page === 'workbench' ? 'top-link active' : 'top-link'} href={buildHash({ page: 'workbench', mode: route.mode })}>工作台</a>
-      <a className={route.page === 'topic' ? 'top-link active' : 'top-link'} href={buildHash({ page: 'topic', topicId: topic?.id ?? knowledge.topics[0]?.id, mode: route.mode })}>专题</a>
+      <a className={route.page === 'topic' ? 'top-link active' : 'top-link'} href={topicHref(topic?.id ?? knowledge.topics[0]?.id ?? '')}>专题</a>
       <span className="top-spacer" />
       <div className="mode-switcher" aria-label="视图模式">
-        {(Object.keys(modeLabels) as ModeId[]).map(id => <button key={id} className={route.mode === id || (!route.mode && id === 'learn') ? 'mode-button selected' : 'mode-button'} aria-pressed={route.mode === id || (!route.mode && id === 'learn')} onClick={() => navigate({ ...route, mode: id })}>{modeLabels[id]}</button>)}
+        {(Object.keys(MODE_LABELS) as ModeId[]).map(id => <button key={id} className={mode === id ? 'mode-button selected' : 'mode-button'} aria-pressed={mode === id} onClick={() => navigate({ ...route, mode: id })}>{MODE_LABELS[id]}</button>)}
       </div>
       <button className="icon-button search-button" onClick={() => setSearchOpen(true)} aria-label="搜索"><span>⌕</span><kbd>⌘ K</kbd></button>
       <label className="theme-switch" title="切换主题"><input type="checkbox" checked={state.theme === 'light'} onChange={event => updateState(previous => ({ ...previous, theme: event.target.checked ? 'light' : 'dark' }))} /><span className="theme-track"><span /></span><span>{state.theme === 'dark' ? '深色' : '浅色'}</span></label>
@@ -144,8 +161,8 @@ export default function App() {
     </header>
 
     {route.page === 'topic' && topic
-      ? <TopicPage key={topic.id} topic={topic} nodes={topicNodes} state={state} onStateChange={updateState} initialView={viewParam} viewContent={viewContent} onViewChange={view => navigate({ page: 'topic', topicId: topic.id, view, mode: route.mode })} />
-      : <Workbench mastery={state.mastery} onMasteryChange={onMasteryChange} topicId={route.topicId} nodeId={route.nodeId} workflowId={route.workflowId} mode={route.mode} onSelectionChange={onSelectionChange} />}
+      ? <TopicPage key={topic.id} mode={mode} entryNodeId={entryNode?.id} topic={topic} nodes={topicNodes} state={state} onStateChange={updateState} initialView={route.view ?? manualTopicViews.get(topic.id) ?? entryView} viewContent={viewContent} onViewChange={onViewChange} />
+      : <Workbench mastery={state.mastery} onMasteryChange={onMasteryChange} topicId={route.topicId} nodeId={route.nodeId} workflowId={route.workflowId} mode={mode} onSelectionChange={onSelectionChange} />}
 
     {(importMessage || persistenceError) && <div role="status" className="import-status" onClick={() => setImportMessage('')}>{persistenceError ? '本地存储写入失败，状态可能未保存' : importMessage}</div>}
 

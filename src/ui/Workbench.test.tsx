@@ -34,12 +34,12 @@ async function click(element: Element) {
 it('架构图和能力矩阵双向共享选中态，右侧打开所选图谱节点的专题', async () => {
   await click(nodeButton('架构图', 'kubelet'))
   expect(nodeButton('能力矩阵', 'kubelet').getAttribute('aria-pressed')).toBe('true')
-  expect(container.querySelector('[aria-label="专题摘要"] a')?.getAttribute('href')).toBe('#topic/pod-lifecycle')
+  expect(container.querySelector('[aria-label="专题摘要"] a')?.getAttribute('href')).toBe('#topic/pod-lifecycle/operations?from=kubelet')
 
   await click(nodeButton('能力矩阵', 'CoreDNS'))
   expect(nodeButton('架构图', 'kubelet').getAttribute('aria-pressed')).toBe('false')
   expect(nodeButton('架构图', 'CoreDNS').getAttribute('aria-pressed')).toBe('true')
-  expect(container.querySelector('[aria-label="专题摘要"] a')?.getAttribute('href')).toBe('#topic/service-networking')
+  expect(container.querySelector('[aria-label="专题摘要"] a')?.getAttribute('href')).toBe('#topic/service-networking?from=coredns')
 })
 
 it('所选工作流只高亮指定图谱节点与有向边，并在侧栏显示对应步骤', async () => {
@@ -55,14 +55,16 @@ it('所选工作流只高亮指定图谱节点与有向边，并在侧栏显示�
 })
 
 it.each([
-  ['学习模式', 'wire-prerequisite'],
-  ['故障排查模式', 'wire-failure-propagation'],
-  ['CKA 冲刺模式', 'wire-runtime-flow'],
-])('%s 联动突出其对应有向边类型', async (title, className) => {
-  const button = [...container.querySelectorAll('button')].find(item => item.textContent === title)
-  if (!button) throw new Error(`视图模式缺少 ${title}`)
-  await click(button)
+  ['学习视角', 'learn', 'wire-prerequisite'],
+  ['故障排查视角', 'fault', 'wire-failure-propagation'],
+  ['CKA 冲刺视角', 'cka', 'wire-runtime-flow'],
+])('%s 突出其对应有向边类型', async (_title, mode, className) => {
+  await act(async () => root.render(<Workbench mastery={{}} onMasteryChange={() => undefined} mode={mode as 'learn' | 'fault' | 'cka'} />))
   expect(container.querySelector('svg .architecture-wire.hot')?.classList.contains(className)).toBe(true)
+})
+
+it('工作台工具条不再渲染模式切换器', () => {
+  expect(container.querySelector('.workbench-toolbar .mode-switcher')).toBeNull()
 })
 
 it('按能力域聚焦矩阵节点，并向 App 回传掌握状态', async () => {

@@ -7,12 +7,15 @@ import type { CommandHistoryEntry } from '../../types/learningState'
 import { MAX_COMMAND_HISTORY } from '../../lib/terminal'
 import { SimulatorPanel } from '../simulator/SimulatorPanel'
 import { TerminalPanel } from './TerminalPanel'
+import { resolveTopicEntryView, type ModeId } from '../taskLens'
 
 export interface TopicPageProps {
   readonly topic: Topic
   readonly nodes: readonly GraphNode[]
   readonly state: LearningState
   readonly onStateChange: (update: (state: LearningState) => LearningState) => void
+  readonly mode?: ModeId
+  readonly entryNodeId?: string
   readonly initialView?: TopicView | 'terminal'
   readonly viewContent?: Partial<Record<TopicView, ComponentType>>
   readonly onViewChange?: (view: TopicView | 'terminal') => void
@@ -21,8 +24,9 @@ export interface TopicPageProps {
 const masteryLabels: Record<MasteryState, string> = { unlearned: '未学', learning: '学习中', mastered: '已掌握' }
 const viewOrder: Array<TopicView | 'terminal'> = ['mechanism', 'operations', 'cka', 'terminal']
 
-export function TopicPage({ topic, nodes, state, onStateChange, initialView = 'mechanism', viewContent, onViewChange }: TopicPageProps) {
-  const [view, setView] = useState<TopicView | 'terminal'>(initialView)
+export function TopicPage({ topic, nodes, state, onStateChange, mode = 'learn', entryNodeId, initialView, viewContent, onViewChange }: TopicPageProps) {
+  const entryView = resolveTopicEntryView(nodes.find(node => node.id === entryNodeId), mode)
+  const [view, setView] = useState<TopicView | 'terminal'>(() => initialView ?? entryView)
   const [copied, setCopied] = useState('')
   const topicNodes = nodes.filter(node => node.topicId === topic.id)
   const mastery = topicNodes[0] ? state.mastery[topicNodes[0].id] ?? 'unlearned' : 'unlearned'
