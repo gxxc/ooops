@@ -11,3 +11,7 @@ Issue 与 spec 使用 `.scratch/<feature-slug>/` 下的本地 Markdown 管理。
 ### Domain docs
 
 采用 single-context：根目录 `GLOSSARY.md` 与 `docs/adr/`。见 `docs/agents/domain.md`。
+
+### 交付前验证
+
+派发子代理后、改 CSS 或 SVG 后。见 `docs/agents/verification.md`。

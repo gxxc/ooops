@@ -89,3 +89,19 @@ it('按能力域聚焦矩阵节点，并向 App 回传掌握状态', async () =>
   })
   expect(onMasteryChange).toHaveBeenCalledWith('coredns', 'mastered')
 })
+
+it('每张架构图卡片都有显式 card-bg，避免 SVG 默认黑色填充', () => {
+  const cards = [...container.querySelectorAll('svg g.architecture-card')]
+  expect(cards.length).toBeGreaterThan(0)
+  for (const card of cards) {
+    const background = card.querySelector('rect.card-bg')
+    if (!background) throw new Error(`卡片 ${card.getAttribute('aria-label')} 缺少 rect.card-bg`)
+  }
+})
+
+it('架构图卡片的底板不依赖 first-child，因为 defs 会抢占首位', () => {
+  const card = container.querySelector('svg g.architecture-card')
+  if (!card) throw new Error('架构图卡片缺失')
+  expect(card.firstElementChild?.tagName.toLowerCase()).toBe('defs')
+  expect(card.querySelector('rect.card-bg')).not.toBeNull()
+})
