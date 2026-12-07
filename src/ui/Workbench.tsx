@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { knowledge } from '../content/knowledge'
 import { MASTERY_STATES, type MasteryState } from '../types/learningState'
-import type { GraphNode, NodeLayer } from '../types/knowledge'
+import type { GraphEdge, GraphNode, NodeLayer } from '../types/knowledge'
 import { ARCHITECTURE_CARDS, ARCHITECTURE_LANES, ARCHITECTURE_VIEWBOX, ARCHITECTURE_WIRES, wirePath } from './architectureLayout'
 import { EDGE_TYPE_LABELS, MODE_EDGE_TYPES, resolveTopicEntryView, sortEdgesByMode, type ModeId } from './taskLens'
 
@@ -50,10 +50,24 @@ export default function Workbench({ mastery, onMasteryChange, topicId, nodeId, w
   const primaryEdges = nodeEdges.filter(edge => edge.type === modeEdge)
   const secondaryEdges = nodeEdges.filter(edge => edge.type !== modeEdge)
   const entryView = resolveTopicEntryView(selectedNode, modeId)
+  const selectedDomain = knowledge.domains.find(domain => domain.id === selectedNode?.domainId)
+  const stageNodes = (selectedWorkflow?.nodeIds ?? []).map(id => knowledge.nodes.find(node => node.id === id)).filter((node): node is GraphNode => Boolean(node) && !ARCHITECTURE_CARDS.some(card => card.id === node?.id))
   const topicParams = new URLSearchParams()
   if (modeId !== 'learn') topicParams.set('mode', modeId)
   topicParams.set('from', selectedNodeId)
   const topicHref = `#topic/${selectedNode?.topicId}${entryView !== 'mechanism' ? `/${entryView}` : ''}?${topicParams.toString()}`
+  const edgeTypeClass = (type: GraphEdge['type']) => type === 'runtime-flow' ? 'legend-flow' : type === 'prerequisite' ? 'legend-prerequisite' : 'legend-failure'
+  const renderEdge = (edge: GraphEdge) => {
+    const outgoing = edge.source === selectedNodeId
+    const peer = knowledge.nodes.find(node => node.id === (outgoing ? edge.target : edge.source))
+    return <div key={edge.id} className={`mode-edge edge-${edge.type}`}>
+      <span className={`edge-type-mark ${edgeTypeClass(edge.type)}`} aria-hidden="true" />
+      <span className="edge-type-label">{EDGE_TYPE_LABELS[edge.type]}</span>
+      <span className="edge-direction" aria-label={outgoing ? '指向' : '来自'}>{outgoing ? '→' : '←'}</span>
+      <span className="edge-peer">{peer?.title}</span>
+      {edge.label && <span className="edge-label">{edge.label}</span>}
+    </div>
+  }
 
   const chooseNode = (id: string) => {
     setInternalNodeId(id)
@@ -75,7 +89,19 @@ export default function Workbench({ mastery, onMasteryChange, topicId, nodeId, w
         </svg></div>
         <div className="architecture-legend"><span><i className="legend-flow" />运行时链路</span><span><i className="legend-prerequisite" />前置依赖</span><span><i className="legend-failure" />故障传导</span><span className="legend-note">固定坐标 · 正交连线 · 标签避让</span></div>
       </section>
-      <aside className="workbench-side panel" aria-label="专题摘要"><div className="side-section"><span className="section-overline">WORKFLOW</span>{selectedWorkflow ? <><h2>{selectedWorkflow.title}</h2><ol>{selectedWorkflow.steps.map(step => <li key={step}>{step}</li>)}</ol><button className="button-quiet" onClick={() => chooseWorkflow('')}>清除工作流高亮</button></> : <p className="empty-state">选择工作流，高亮参与的图谱节点与有向边。</p>}</div><div className="side-section selected-topic"><span className="section-overline">SELECTED TOPIC</span><h2>{selectedNode?.title}</h2><p>{selectedNode?.blastRadius}</p><dl><div><dt>专题</dt><dd>{selectedTopic?.title}</dd></div><div><dt>上游</dt><dd>{upstream.join('、') || '暂无'}</dd></div><div><dt>下游</dt><dd>{downstream.join('、') || '暂无'}</dd></div></dl><div className="mode-edges" aria-label="按任务视角排列的边清单">{primaryEdges.map(edge => <div key={edge.id} className={`mode-edge edge-${edge.type}`}><span>{EDGE_TYPE_LABELS[edge.type]}</span>{edge.label}</div>)}{secondaryEdges.length > 0 && <details><summary>其他 {secondaryEdges.length} 条边</summary>{secondaryEdges.map(edge => <div key={edge.id} className={`mode-edge edge-${edge.type}`}><span>{EDGE_TYPE_LABELS[edge.type]}</span>{edge.label}</div>)}</details>}</div><a className="button-accent" href={topicHref}>打开专题</a></div></aside>
+      <aside className="workbench-side panel" aria-label="专题摘要">
+        <div className="side-section"><span className="section-overline">WORKFLOW</span>{selectedWorkflow ? <><h2>{selectedWorkflow.title}</h2><ol>{selectedWorkflow.steps.map(step => <li key={step}>{step}</li>)}</ol><button className="button-quiet" onClick={() => chooseWorkflow('')}>清除工作流高亮</button></> : <p className="empty-state">选择工作流，高亮参与的图谱节点与有向边。</p>}</div>
+        <div className="side-section side-overview"><span className="section-overline">是什么</span><h2>{selectedNode?.title}</h2><p className="side-description">{selectedNode?.description}</p><dl><div><dt>层</dt><dd>{selectedNode ? layerTitles[selectedNode.layer] : ''}</dd></div><div><dt>能力域</dt><dd>{selectedDomain?.title ?? '暂无'}</dd></div><div><dt>专题</dt><dd>{selectedTopic?.title}</dd></div><div><dt>上游</dt><dd>{upstream.join('、') || '暂无'}</dd></div><div><dt>下游</dt><dd>{downstream.join('、') || '暂无'}</dd></div></dl><div className="mode-edges" aria-label="按任务视角排列的边清单">{primaryEdges.map(renderEdge)}{secondaryEdges.length > 0 && <details><summary>其他 {secondaryEdges.length} 条边</summary>{secondaryEdges.map(renderEdge)}</details>}</div><a className="button-accent" href={topicHref}>打开专题</a></div>
+        <div className="side-section side-usage">
+          <span className="section-overline">怎么用</span>
+          <div className="side-blast"><span className="side-label">爆炸半径</span><p>{selectedNode?.blastRadius}</p></div>
+          {selectedNode?.symptoms && selectedNode.symptoms.length > 0 && <div className="side-symptoms"><span className="side-label">故障症状</span><ul>{selectedNode.symptoms.map(symptom => <li key={symptom}>{symptom}</li>)}</ul></div>}
+          <div className="side-cka"><span className="side-label">CKA 频次</span><span className={`frequency ${selectedNode?.ckaFrequency}`}><i />{selectedNode?.ckaFrequency === 'high' ? '高频' : selectedNode?.ckaFrequency === 'medium' ? '一般' : '低频'}</span></div>
+          <label className="side-mastery"><span className="side-label">掌握状态</span><select aria-label={`侧栏 ${selectedNode?.title} 掌握状态`} value={mastery[selectedNodeId] ?? 'unlearned'} onChange={event => onMasteryChange(selectedNodeId, event.target.value as MasteryState)}>{MASTERY_STATES.map(state => <option key={state} value={state}>{state === 'unlearned' ? '未学' : state === 'learning' ? '学习中' : '已掌握'}</option>)}</select></label>
+          {selectedNode?.versionDeltas && selectedNode.versionDeltas.length > 0 && <div className="side-version-deltas"><span className="side-label">版本差异</span><ul>{selectedNode.versionDeltas.map(delta => <li key={`${delta.from}-${delta.to}-${delta.summary}`}><b>{delta.from} → {delta.to}</b>{delta.summary}</li>)}</ul></div>}
+        </div>
+        {selectedWorkflow && stageNodes.length > 0 && <div className="side-section stage-nodes"><span className="section-overline">阶段节点</span><h2>无架构图卡片的参与节点</h2><ul>{stageNodes.map(node => <li key={node.id}><a className="stage-node-link" href={`#topic/${node.topicId}${node.topicView && node.topicView !== 'mechanism' ? `/${node.topicView}` : ''}?from=${node.id}`}><span className="stage-node-title">{node.title}</span><span className="stage-node-arrow">→</span></a><p>{node.description}</p></li>)}</ul></div>}
+      </aside>
       <section className="matrix-panel panel"><div className="matrix-header"><div><span className="section-overline">CAPABILITY MATRIX</span><h2>能力矩阵</h2></div><label className="domain-filter">聚焦能力域<select value={domainId} onChange={event => setDomainId(event.target.value)}><option value="all">全部能力域</option>{knowledge.domains.map(domain => <option key={domain.id} value={domain.id}>{domain.title} · {domainCount.get(domain.id)}</option>)}</select></label></div><div className="matrix-scroll"><table><thead><tr><th>图谱节点</th><th>层</th><th>上游 / 下游邻居</th><th>故障爆炸半径</th><th>CKA 频次</th><th>掌握状态</th></tr></thead><tbody aria-label="能力矩阵">{visibleNodes.map(node => { const upstreamNodes = knowledge.edges.filter(edge => edge.target === node.id).map(edge => knowledge.nodes.find(candidate => candidate.id === edge.source)?.title).filter(Boolean); const downstreamNodes = knowledge.edges.filter(edge => edge.source === node.id).map(edge => knowledge.nodes.find(candidate => candidate.id === edge.target)?.title).filter(Boolean); return <tr key={node.id} className={selectedNodeId === node.id ? 'selected-row' : ''}><td><button className="matrix-node-button" aria-label={node.title} aria-pressed={selectedNodeId === node.id} onClick={() => chooseNode(node.id)}><span className={`table-node-mark layer-${node.layer}`} />{node.title}</button></td><td>{layerTitles[node.layer]}</td><td><div>↑ {upstreamNodes.join('、') || '无'}</div><div>↓ {downstreamNodes.join('、') || '无'}</div></td><td className="blast-cell">{node.blastRadius}</td><td><span className={`frequency ${node.ckaFrequency}`}><i />{node.ckaFrequency === 'high' ? '高频' : node.ckaFrequency === 'medium' ? '一般' : '低频'}</span></td><td><select aria-label={`${node.title}掌握状态`} value={mastery[node.id] ?? 'unlearned'} onChange={event => onMasteryChange(node.id, event.target.value as MasteryState)}>{MASTERY_STATES.map(state => <option key={state} value={state}>{state === 'unlearned' ? '未学' : state === 'learning' ? '学习中' : '已掌握'}</option>)}</select></td></tr> })}</tbody></table></div></section>
     </main>
   </div>
