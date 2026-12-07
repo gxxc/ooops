@@ -1,44 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DEFAULT_BRIDGE_URL,
-  BRIDGE_TOKEN_STORAGE_KEY,
-  BRIDGE_URL_STORAGE_KEY,
   fetchHosts,
   openTerminalSession,
   pingBridge,
-  storeBridgeToken,
-  storeBridgeUrl,
   type BridgeDependencies,
   type BridgeHost,
   type BridgeStatus,
   type TerminalSession,
   type TerminalState,
 } from '../../lib/bridge'
-import { clampTerminalSize, sanitizeCommand, MAX_COMMAND_HISTORY, type TerminalSize } from '../../lib/terminal'
+import { clampTerminalSize, sanitizeCommand, type TerminalSize } from '../../lib/terminal'
 import type { CommandHistoryEntry } from '../../types/learningState'
 
 export interface TerminalPanelProps {
   readonly topicId: string
   readonly onCommand: (entry: CommandHistoryEntry) => void
   readonly deps?: BridgeDependencies
-  readonly storage?: Storage
   readonly initialLines?: readonly string[]
 }
 
 const FALLBACK_LINES = ['专题终端已启动，当前为客户端模拟应答。']
 
-function readStorage(storage: Storage | undefined, key: string): string {
-  try {
-    return storage?.getItem(key) ?? ''
-  } catch {
-    return ''
-  }
-}
-
-export function TerminalPanel({ topicId, onCommand, deps, storage, initialLines = FALLBACK_LINES }: TerminalPanelProps) {
-  const resolvedStorage = storage ?? (typeof window === 'undefined' ? undefined : window.sessionStorage)
-  const [baseUrl, setBaseUrl] = useState(() => readStorage(resolvedStorage, BRIDGE_URL_STORAGE_KEY) || DEFAULT_BRIDGE_URL)
-  const [token, setToken] = useState(() => readStorage(resolvedStorage, BRIDGE_TOKEN_STORAGE_KEY))
+export function TerminalPanel({ topicId, onCommand, deps, initialLines = FALLBACK_LINES }: TerminalPanelProps) {
+  const [baseUrl, setBaseUrl] = useState(DEFAULT_BRIDGE_URL)
+  const [token, setToken] = useState('')
   const [status, setStatus] = useState<BridgeStatus>({ kind: 'idle' })
   const [hosts, setHosts] = useState<readonly BridgeHost[]>([])
   const [hostId, setHostId] = useState('')
@@ -134,8 +120,6 @@ export function TerminalPanel({ topicId, onCommand, deps, storage, initialLines 
       return
     }
     closeSession()
-    storeBridgeToken(token, resolvedStorage)
-    storeBridgeUrl(baseUrl, resolvedStorage)
     sessionRef.current = openTerminalSession({
       baseUrl,
       token,
@@ -148,7 +132,21 @@ export function TerminalPanel({ topicId, onCommand, deps, storage, initialLines 
         onNotice: setNotice,
       },
     })
-  }, [append, baseUrl, closeSession, deps, hostId, resolvedStorage, size, token])
+  }, [append, baseUrl, closeSession, deps, hostId, size, token])
+
+  const switchHost = useCallback((nextHostId: string) => {
+    setHostId(nextHostId)
+    if (!sessionRef.current) return
+    closeSession()
+    sessionRef.current = openTerminalSession({
+      baseUrl,
+      token,
+      hostId: nextHostId,
+      size,
+      deps,
+      handlers: { onOutput: append, onState: setTerminalState, onNotice: setNotice },
+    })
+  }, [append, baseUrl, closeSession, deps, size, token])
 
   const submit = () => {
     const command = input.trim()
@@ -164,21 +162,24 @@ export function TerminalPanel({ topicId, onCommand, deps, storage, initialLines 
   }
 
   const statusLabel = useMemo(() => {
+    if (terminalState.kind === 'error') return `连接异常 · ${terminalState.message}`
+    if (terminalState.kind === 'closed') return `会话已结束 · 退出码 ${terminalState.code}`
+    if (terminalState.kind === 'ready') return `已连接主机 · ${hostId}`
+    if (terminalState.kind === 'connecting') return `正在连接 ${hostId}…`
     if (status.kind === 'probing') return '探测桥接中…'
     if (status.kind === 'online') return `桥接在线 · v${status.version}`
     if (status.kind === 'offline') return '模拟环境 · 未连接真实集群'
     return '模拟环境 · 未连接真实集群'
-  }, [status])
+  }, [hostId, status, terminalState])
 
   const online = status.kind === 'online'
 
-  return <div className="topic-terminal">
-    <div className="terminal-console">
+  return <div className="terminal-console">
       <div className={online ? 'terminal-banner is-online' : 'terminal-banner'}>{statusLabel}</div>
       <div className="terminal-controls">
         <label>桥接地址<input value={baseUrl} onChange={event => setBaseUrl(event.target.value)} aria-label="桥接地址" /></label>
         <label>Token<input type="password" value={token} onChange={event => setToken(event.target.value)} aria-label="桥接 Token" placeholder="启动桥接时打印的一次性 Token" /></label>
-        <label>主机<select value={hostId} onChange={event => setHostId(event.target.value)} aria-label="主机选择" disabled={hosts.length === 0}>{hosts.length === 0 ? <option value="">无主机</option> : hosts.map(host => <option key={host.id} value={host.id}>{host.name}</option>)}</select></label>
+        <label>主机<select value={hostId} onChange={event => switchHost(event.target.value)} aria-label="主机选择" disabled={hosts.length === 0}>{hosts.length === 0 ? <option value="">无主机</option> : hosts.map(host => <option key={host.id} value={host.id}>{host.name}</option>)}</select></label>
         <div className="terminal-actions">
           <button type="button" onClick={() => void probe()}>重新探测</button>
           <button type="button" onClick={() => void loadHosts()} disabled={!online}>读取主机</button>
@@ -191,11 +192,5 @@ export function TerminalPanel({ topicId, onCommand, deps, storage, initialLines 
         <span>$</span>
         <input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.ctrlKey && event.key.toLowerCase() === 'c' && sessionRef.current?.isOpen()) { event.preventDefault(); sessionRef.current.sendCtrlC() } }} placeholder="输入 kubectl 命令" aria-label="专题终端命令" />
       </form>
-    </div>
-    <aside className="terminal-side">
-      <h2>命令记录</h2>
-      <p>真实与模拟命令都会写入本地记录（已脱敏，不保存密码或私钥）。</p>
-      <p className="terminal-hint">最近 {MAX_COMMAND_HISTORY} 条上限由本地状态维护。</p>
-    </aside>
   </div>
 }

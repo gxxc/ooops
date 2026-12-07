@@ -1,8 +1,6 @@
 import { stripAnsi, type TerminalSize } from './terminal'
 
 export const DEFAULT_BRIDGE_URL = 'http://127.0.0.1:8787'
-export const BRIDGE_TOKEN_STORAGE_KEY = 'ooops.bridge-token'
-export const BRIDGE_URL_STORAGE_KEY = 'ooops.bridge-url'
 export const BRIDGE_TOKEN_QUERY_PARAM = 'token'
 
 export interface BridgeHost {
@@ -32,7 +30,6 @@ export type BridgeStatus =
 export interface BridgeDependencies {
   readonly fetchFn?: typeof fetch
   readonly webSocketFactory?: (url: string) => WebSocket
-  readonly resolveUrl?: (url: string) => URL
 }
 
 export type TerminalState =
@@ -50,23 +47,13 @@ export interface TerminalHandlers {
 
 function resolveEndpoint(base: string, path: string, deps: BridgeDependencies): string {
   const raw = `${base.replace(/\/+$/, '')}${path}`
-  try {
-    const parsed = deps.resolveUrl ? deps.resolveUrl(raw) : new URL(raw)
-    return parsed.toString()
-  } catch {
-    return raw
-  }
+  return new URL(raw).toString()
 }
 
-function websocketUrl(base: string, path: string, deps: BridgeDependencies): string {
-  const httpUrl = resolveEndpoint(base, path, deps)
-  try {
-    const parsed = deps.resolveUrl ? deps.resolveUrl(httpUrl) : new URL(httpUrl)
-    parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:'
-    return parsed.toString()
-  } catch {
-    return httpUrl.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:')
-  }
+function websocketUrl(base: string, path: string): string {
+  const parsed = new URL(resolveEndpoint(base, path, {}))
+  parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:'
+  return parsed.toString()
 }
 
 async function readError(response: Response): Promise<string> {
@@ -117,23 +104,6 @@ export async function fetchHosts(base: string, token: string, deps: BridgeDepend
     }))
 }
 
-export function storeBridgeToken(token: string, storage: Pick<Storage, 'setItem'> | undefined) {
-  if (!storage) return
-  try {
-    if (token) storage.setItem(BRIDGE_TOKEN_STORAGE_KEY, token)
-    else storage.setItem(BRIDGE_TOKEN_STORAGE_KEY, '')
-  } catch {
-  }
-}
-
-export function storeBridgeUrl(url: string, storage: Pick<Storage, 'setItem'> | undefined) {
-  if (!storage) return
-  try {
-    storage.setItem(BRIDGE_URL_STORAGE_KEY, url)
-  } catch {
-  }
-}
-
 export interface TerminalSessionOptions {
   readonly baseUrl: string
   readonly token: string
@@ -145,7 +115,6 @@ export interface TerminalSessionOptions {
 
 export interface TerminalSession {
   readonly sendInput: (data: string) => void
-  readonly sendBinary: (data: Uint8Array) => void
   readonly sendCtrlC: () => void
   readonly resize: (size: TerminalSize) => void
   readonly close: () => void
@@ -163,22 +132,16 @@ export function openTerminalSession(options: TerminalSessionOptions): TerminalSe
     rows: String(options.size.rows),
     [BRIDGE_TOKEN_QUERY_PARAM]: options.token,
   })
-  const socket = factory(websocketUrl(options.baseUrl, `/ws/terminal?${params.toString()}`, deps))
+  const socket = factory(websocketUrl(options.baseUrl, `/ws/terminal?${params.toString()}`))
   socket.binaryType = 'arraybuffer'
   const decoder = new TextDecoder()
   let opened = false
   let closed = false
-  let pending = ''
   let lastSize = options.size
 
   const flush = (text: string) => {
-    const combined = stripAnsi(pending + text)
-    if (!combined) {
-      pending = ''
-      return
-    }
-    pending = ''
-    options.handlers.onOutput(combined)
+    const combined = stripAnsi(text)
+    if (combined) options.handlers.onOutput(combined)
   }
 
   options.handlers.onState({ kind: 'connecting', hostId: options.hostId })
@@ -233,7 +196,6 @@ export function openTerminalSession(options: TerminalSessionOptions): TerminalSe
 
   socket.addEventListener('close', event => {
     closed = true
-    pending = ''
     if (event.code === 1000) return
     options.handlers.onState({ kind: 'error', hostId: options.hostId, message: '连接已断开，可点击重连' })
     options.handlers.onNotice?.('终端连接已断开')
@@ -253,10 +215,6 @@ export function openTerminalSession(options: TerminalSessionOptions): TerminalSe
     sendInput: (data: string) => {
       if (!data || socket.readyState !== 1) return
       socket.send(new TextEncoder().encode(data))
-    },
-    sendBinary: (data: Uint8Array) => {
-      if (socket.readyState !== 1) return
-      socket.send(data)
     },
     sendCtrlC: () => {
       if (socket.readyState !== 1) return

@@ -125,19 +125,19 @@ func Listen(addr string) (net.Listener, error) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-	if !s.auth.Allow(w, r) {
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": s.version})
+	s.writeStatus(w, r, true)
 }
 
 func (s *Server) handlePing(w http.ResponseWriter, r *http.Request) {
+	s.writeStatus(w, r, false)
+}
+
+func (s *Server) writeStatus(w http.ResponseWriter, r *http.Request, requireToken bool) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	if requireToken && !s.auth.Allow(w, r) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": s.version})

@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_BRIDGE_URL,
-  BRIDGE_TOKEN_STORAGE_KEY,
   fetchHosts,
   openTerminalSession,
   pingBridge,
-  storeBridgeToken,
   type TerminalState,
 } from './bridge'
 import { clampTerminalSize, sanitizeCommand, stripAnsi } from './terminal'
@@ -67,12 +65,6 @@ describe('bridge probe and hosts', () => {
     await expect(fetchHosts(DEFAULT_BRIDGE_URL, 'bad', { fetchFn: fetchFn as unknown as typeof fetch })).rejects.toThrow('Token 无效或来源被拒绝')
   })
 
-  it('stores the token only in the provided storage', () => {
-    const store = new Map<string, string>()
-    const storage = { setItem: (key: string, value: string) => { store.set(key, value) } }
-    storeBridgeToken('abc', storage)
-    expect(store.get(BRIDGE_TOKEN_STORAGE_KEY)).toBe('abc')
-  })
 })
 
 describe('terminal session protocol', () => {
@@ -157,6 +149,13 @@ describe('terminal helpers', () => {
     expect(sanitizeCommand('sshpass -p hunter2 ssh root@host')).toBe('sshpass -p *** ssh root@host')
     expect(sanitizeCommand('curl -H "Authorization: Bearer eyJhbGci" https://x')).toBe('curl -H "Authorization: Bearer ***" https://x')
     expect(sanitizeCommand('export API_KEY=topsecret')).toBe('export API_KEY=***')
+  })
+
+  it('redacts secrets in real kubectl and helm forms', () => {
+    expect(sanitizeCommand('kubectl create secret generic db --from-literal=password=hunter2')).toBe('kubectl create secret generic db --from-literal=password=***')
+    expect(sanitizeCommand('kubectl create secret docker-registry x --docker-password=hunter2')).toBe('kubectl create secret docker-registry x --docker-password=***')
+    expect(sanitizeCommand('helm upgrade db ./chart --set db.password=hunter2')).toBe('helm upgrade db ./chart --set db.password=***')
+    expect(sanitizeCommand('kubectl create secret generic db --from-literal=username=admin')).toBe('kubectl create secret generic db --from-literal=username=admin')
   })
 
   it('drops commands that embed a private key', () => {
