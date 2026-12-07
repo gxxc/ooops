@@ -138,3 +138,89 @@ it('边类型说明悬停时显示该类型的定义', () => {
   }
 })
 
+function sidePanel() {
+  const panel = container.querySelector('[aria-label="专题摘要"]')
+  if (!panel) throw new Error('专题摘要侧栏缺失')
+  return panel
+}
+
+it('侧栏上半展示选中组件的描述、层、能力域与按模式排序的边清单', async () => {
+  await click(nodeButton('架构图', 'kubelet'))
+  const overview = sidePanel().querySelector('.side-overview')
+  if (!overview) throw new Error('侧栏缺少「是什么」段')
+  expect(overview.querySelector('.side-description')?.textContent).toBe('在节点上调谐分配给该节点的 Pod。')
+  expect(overview.querySelector('dl')?.textContent).toContain('工作节点')
+  expect(overview.querySelector('dl')?.textContent).toContain('工作负载与调度控制循环')
+
+  const primary = overview.querySelectorAll('.mode-edges > .mode-edge')
+  expect(primary.length).toBe(1)
+  expect(primary[0].textContent).toContain('前置依赖')
+  expect(primary[0].textContent).toContain('依赖 CNI 建网')
+  expect(primary[0].textContent).toContain('CNI 网络插件')
+  expect(primary[0].querySelector('.edge-type-mark')?.classList.contains('legend-prerequisite')).toBe(true)
+})
+
+it('边清单只展开当前模式类型的边，其他类型折进「其他 N 条边」', async () => {
+  await click(nodeButton('架构图', 'kubelet'))
+  const details = sidePanel().querySelector('.mode-edges details')
+  if (!details) throw new Error('其他类型的边未折叠')
+  expect(details.querySelector('summary')?.textContent).toBe('其他 3 条边')
+  expect(details.querySelectorAll('.mode-edge').length).toBe(3)
+
+  await act(async () => root.render(<Workbench mastery={{}} onMasteryChange={() => undefined} nodeId="kubelet" mode="fault" />))
+  const faultPrimary = sidePanel().querySelectorAll('.mode-edges > .mode-edge')
+  expect(faultPrimary.length).toBe(1)
+  expect(faultPrimary[0].textContent).toContain('故障传导')
+  expect(faultPrimary[0].textContent).toContain('调谐中断')
+  expect(faultPrimary[0].querySelector('.edge-type-mark')?.classList.contains('legend-failure')).toBe(true)
+})
+
+it('侧栏下半展示爆炸半径、症状、CKA 频次与可改的掌握状态', async () => {
+  const onMasteryChange = vi.fn()
+  await act(async () => root.render(<Workbench mastery={{ kubelet: 'learning' }} onMasteryChange={onMasteryChange} nodeId="kubelet" />))
+  const usage = sidePanel().querySelector('.side-usage')
+  if (!usage) throw new Error('侧栏缺少「怎么用」段')
+  expect(usage.textContent).toContain('单节点的 Pod 调谐及状态上报受影响。')
+  expect(usage.textContent).toContain('ContainerCreating')
+  expect(usage.textContent).toContain('ImagePullBackOff')
+  expect(usage.textContent).toContain('高频')
+
+  const masteryControl = usage.querySelector('[aria-label="侧栏 kubelet 掌握状态"]')
+  if (!(masteryControl instanceof HTMLSelectElement)) throw new Error('侧栏掌握状态选择器缺失')
+  expect(masteryControl.value).toBe('learning')
+  await act(async () => {
+    masteryControl.value = 'mastered'
+    masteryControl.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(onMasteryChange).toHaveBeenCalledWith('kubelet', 'mastered')
+})
+
+it('节点未填症状时隐藏症状段，无版本差异时隐藏版本差异段', async () => {
+  await click(nodeButton('能力矩阵', 'Deployment'))
+  const usage = sidePanel().querySelector('.side-usage')
+  if (!usage) throw new Error('侧栏缺少「怎么用」段')
+  expect(usage.querySelector('.side-symptoms')).toBeNull()
+  expect(usage.textContent).not.toContain('Pod Pending')
+  expect(usage.querySelector('.side-version-deltas')).toBeNull()
+})
+
+it('触发工作流时列出该工作流中无架构图卡片的阶段节点，并直链到各自视图', async () => {
+  expect(sidePanel().querySelector('.stage-nodes')).toBeNull()
+
+  const workflowButton = [...container.querySelectorAll('button')].find(item => item.textContent === 'Deployment 滚动更新')
+  if (!workflowButton) throw new Error('工作流按钮缺失')
+  await click(workflowButton)
+
+  const links = [...sidePanel().querySelectorAll('.stage-nodes a')]
+  expect(links.map(link => link.querySelector('.stage-node-title')?.textContent)).toEqual(['Deployment', '滚动更新状态推进', 'ReplicaSet'])
+  expect(links.map(link => link.getAttribute('href'))).toEqual([
+    '#topic/deployment-rollout?from=deployment',
+    '#topic/deployment-rollout?from=rolling-update',
+    '#topic/deployment-rollout?from=replicaset',
+  ])
+})
+
+it('未触发工作流时不显示阶段节点段', async () => {
+  await click(nodeButton('架构图', 'kubelet'))
+  expect(sidePanel().querySelector('.stage-nodes')).toBeNull()
+})
