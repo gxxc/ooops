@@ -4,14 +4,17 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 移除卡片副标题渲染与 `.card-subtitle` 样式，组件描述改由侧栏呈现（issue 05 落地前侧栏暂缺该描述属已知中间态）
-- [ ] SVG 内最小字号 13px：卡片标题 15px、连线标签 13px
-- [ ] 降噪不再压 opacity：非高亮卡片标题保持正常前景色，仅淡化背景与边框；非高亮连线 opacity 从 `.14` 提到 `.45`
-- [ ] `.dim` / `.hot` class 保留（既有测试依赖），仅改视觉
-- [ ] 边类型说明移至架构图面板头部：三个类型标签（运行时链路 / 前置依赖 / 故障传导），当前模式对应的那类加粗，悬停显示一句该类型的定义
-- [ ] 按 `docs/agents/verification.md` 用 `scripts/shot.mjs` 对 light / dark 两主题截图，确认文字可读、无裁切、无溢出
+- [x] 移除卡片副标题渲染与 `.card-subtitle` 样式，组件描述改由侧栏呈现（issue 05 落地前侧栏暂缺该描述属已知中间态）
+- [x] SVG 内最小字号 13px：卡片标题 15px、连线标签 13px
+- [x] 降噪不再压 opacity：非高亮卡片标题保持正常前景色，仅淡化背景与边框；非高亮连线 opacity 从 `.14` 提到 `.45`
+- [x] `.dim` / `.hot` class 保留（既有测试依赖），仅改视觉
+- [x] 边类型说明移至架构图面板头部：三个类型标签（运行时链路 / 前置依赖 / 故障传导），当前模式对应的那类加粗，悬停显示一句该类型的定义
+- [x] 按 `docs/agents/verification.md` 用 `scripts/shot.mjs` 对 light / dark 两主题截图，确认文字可读、无裁切、无溢出
 
 ## Answer
 
+a99aa42
+
+截图（light / dark，`#node/kubectl`）：卡片标题 15px 清晰，连线标签 13px 统一放在连线旁且以 5px 背景描边隔断连线，CoreDNS / CNI / Metrics 标签互不重叠也不压卡片；降噪卡片标题保持正常前景色、仅背景与色条变淡且仍可读；边类型说明三枚标签位于面板头部（当前模式对应项加粗、悬停有定义），图下方旧图例已移除。为容纳 15px 标题与 13px 标签，加宽了 controller-manager 与外部流量入口卡片，并重排了各 `labelAt` 以及 viewBox 内相关走廊坐标。
