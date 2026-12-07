@@ -107,3 +107,34 @@ it('架构图卡片的底板不依赖 first-child，因为 defs 会抢占首位'
   expect(card.firstElementChild?.tagName.toLowerCase()).toBe('defs')
   expect(card.querySelector('rect.card-bg')).not.toBeNull()
 })
+
+it('架构图卡片只渲染标题，不再渲染副标题', () => {
+  const cards = [...container.querySelectorAll('svg g.architecture-card')]
+  expect(cards.length).toBeGreaterThan(0)
+  for (const card of cards) {
+    expect(card.querySelector('text.card-title')).not.toBeNull()
+    expect(card.querySelector('text.card-subtitle')).toBeNull()
+  }
+  expect(container.querySelector('.card-subtitle')).toBeNull()
+})
+
+it('边类型说明位于架构图面板头部，并标出当前模式对应的类型', async () => {
+  await act(async () => root.render(<Workbench mastery={{}} onMasteryChange={() => undefined} mode="fault" />))
+  const header = container.querySelector('.architecture-panel .panel-header')
+  const legends = header?.querySelectorAll('.edge-type-legend')
+  if (!legends) throw new Error('面板头部缺少边类型说明')
+  expect(legends.length).toBe(1)
+  const items = [...legends[0].querySelectorAll('[data-edge-type]')]
+  expect(items.map(item => item.textContent)).toEqual(['运行时链路', '前置依赖', '故障传导'])
+  expect(items.filter(item => item.getAttribute('aria-current') === 'true').map(item => item.textContent)).toEqual(['故障传导'])
+  expect(container.querySelector('.architecture-legend')).toBeNull()
+})
+
+it('边类型说明悬停时显示该类型的定义', () => {
+  const items = [...container.querySelectorAll('.edge-type-legend [data-edge-type]')]
+  expect(items).toHaveLength(3)
+  for (const item of items) {
+    expect(item.getAttribute('title')?.length).toBeGreaterThan(0)
+  }
+})
+
