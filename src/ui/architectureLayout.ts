@@ -65,7 +65,7 @@ export const ARCHITECTURE_WIRES: readonly ArchitectureWire[] = [
   { id: 'runtime-to-pod', type: 'runtime-flow', label: '容器进程', labelAt: [1025, 300], points: [[1015, 330], [1015, 110]] },
   { id: 'kube-proxy-to-pod', type: 'runtime-flow', label: 'Service 规则', labelAt: [864, 230], points: [[797, 330], [797, 240], [1000, 240], [1000, 110]] },
   { id: 'cni-to-pod', type: 'prerequisite', label: 'Pod 建网', labelAt: [595, 566], points: [[368, 596], [368, 536], [1100, 536], [1100, 110]] },
-  { id: 'dns-to-pod', type: 'prerequisite', label: '集群 DNS', labelAt: [120, 566], points: [[132, 596], [132, 546], [1120, 546], [1120, 110]] },
+  { id: 'dns-to-pod', type: 'prerequisite', label: '集群 DNS', labelAt: [150, 540], points: [[132, 596], [132, 546], [1120, 546], [1120, 110]] },
   { id: 'external-to-ingress', type: 'runtime-flow', label: 'HTTP(S)', labelAt: [1000, 428], points: [[1045, 440], [1045, 410], [880, 410], [880, 388]] },
   { id: 'ingress-to-proxy', type: 'runtime-flow', label: '转发', labelAt: [702, 520], points: [[602, 596], [602, 500], [797, 500], [797, 388]] },
   { id: 'metrics-to-apiserver', type: 'prerequisite', label: '资源指标', labelAt: [805, 520], points: [[838, 596], [838, 512], [672, 512], [672, 200], [530, 200]] },
