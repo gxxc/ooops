@@ -10,7 +10,7 @@ const EDGE_CANDIDATES = [
 ]
 
 function parseArgs(argv) {
-  const args = { url: 'http://127.0.0.1:4173/', out: 'shot.png', theme: '', width: 1640, height: 1000, wait: 2500 }
+  const args = { url: 'http://127.0.0.1:4173/', out: 'shot.png', theme: '', width: 1640, height: 1000, wait: 2500, click: '' }
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i]?.replace(/^--/, '')
     const value = argv[i + 1]
@@ -99,6 +99,14 @@ async function main() {
     }
     await send('Page.navigate', { url: args.url }, sessionId)
     await new Promise(resolve => setTimeout(resolve, args.wait))
+    if (args.click) {
+      const clicked = await send('Runtime.evaluate', {
+        expression: `(() => { const el = document.querySelector(${JSON.stringify(args.click)}); if (!el) return 'missing'; el.click(); return 'clicked'; })()`,
+        returnByValue: true,
+      }, sessionId)
+      console.log(`click ${args.click}: ${clicked.result?.value}`)
+      await new Promise(resolve => setTimeout(resolve, 600))
+    }
     const { data } = await send('Page.captureScreenshot', { format: 'png' }, sessionId)
     writeFileSync(resolve(args.out), Buffer.from(data, 'base64'))
     console.log(`wrote ${args.out} (${args.theme || 'default'} theme)`)

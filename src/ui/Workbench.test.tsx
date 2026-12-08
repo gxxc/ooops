@@ -42,16 +42,100 @@ it('架构图和能力矩阵双向共享选中态，右侧打开所选图谱节�
   expect(container.querySelector('[aria-label="专题摘要"] a')?.getAttribute('href')).toBe('#topic/service-networking?from=coredns')
 })
 
-it('所选工作流只高亮指定图谱节点与有向边，并在侧栏显示对应步骤', async () => {
-  const buttons = container.querySelectorAll('button')
-  const button = [...buttons].find(item => item.textContent === 'kubelet 拉起 Pod')
-  if (!button) throw new Error('工作流按钮缺失')
-  await click(button)
+async function pickWorkflow(id: string) {
+  const picker = container.querySelector('[aria-label="选择流程"]')
+  if (!(picker instanceof HTMLSelectElement)) throw new Error('流程下拉框缺失')
+  await act(async () => {
+    picker.value = id
+    picker.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
 
-  expect(container.querySelector('svg g[aria-label="kubelet"]')?.classList.contains('hot')).toBe(true)
-  expect(container.querySelector('svg g[aria-label="CoreDNS"]')?.classList.contains('dim')).toBe(true)
+it('选中流程后自动跳转到该流程的架构时序图，并在侧栏显示对应步骤', async () => {
+  await pickWorkflow('start-pod')
+
+  expect(container.querySelector('.sequence-svg')).not.toBeNull()
+  expect(container.querySelector('svg g[aria-label="kubelet"]')).toBeNull()
   expect(container.querySelector('.side-section ol')?.textContent).toContain('kube-scheduler watch 到未绑定 Pod，执行 Filter/Score 后通过 API Server 写入绑定结果')
-  expect(container.querySelector('svg [data-edge-id="kubectl-to-apiserver"]')?.classList.contains('hot')).toBe(true)
+  const lifelines = [...container.querySelectorAll('.sequence-head-title')].map(item => item.textContent)
+  expect(lifelines).toContain('shim + runc')
+  expect(lifelines).toContain('etcd')
+})
+
+it('主干时序图提供 5% 步进的缩放控制', async () => {
+  await pickWorkflow('start-pod')
+  const zoom = container.querySelector('[aria-label="时序图缩放"]')
+  const value = () => zoom?.querySelector('.sequence-zoom-value')?.textContent
+  if (!zoom) throw new Error('缩放控件缺失')
+  expect(value()).toBe('100%')
+  const shrink = zoom.querySelector('button[aria-label="缩小时序图"]')
+  if (!shrink) throw new Error('缩小按钮缺失')
+  await click(shrink)
+  expect(value()).toBe('95%')
+  await click(shrink)
+  expect(value()).toBe('90%')
+})
+
+it('未选流程时仍显示固定架构图', () => {
+  expect(container.querySelector('.architecture-svg')).not.toBeNull()
+  expect(container.querySelector('.sequence-svg')).toBeNull()
+  expect(container.querySelector('svg g[aria-label="kubelet"]')).not.toBeNull()
+})
+
+it('点时序图箭头展开该步的动作、依据、失败表现与日志定位', async () => {
+  await pickWorkflow('start-pod')
+  const message = [...container.querySelectorAll('.sequence-message')].find(item => item.getAttribute('aria-label')?.includes('步骤 12b'))
+  if (!message) throw new Error('缺少 12b 对应的时序箭头')
+  await click(message)
+
+  const detail = container.querySelector('[aria-label="步骤详情"]')
+  if (!detail) throw new Error('步骤详情缺失')
+  expect(detail.textContent).toContain('拉起 shim 进程')
+  expect(detail.textContent).toContain('journalctl -u containerd')
+  expect(detail.querySelector('.step-fold')?.hasAttribute('open')).toBe(false)
+})
+
+it('有进程边界视图的流程可在主干时序与进程边界之间切换', async () => {
+  await pickWorkflow('start-pod')
+  const toggle = [...container.querySelectorAll('.view-toggle button')].find(item => item.textContent === '进程边界')
+  if (!toggle) throw new Error('进程边界切换按钮缺失')
+  await click(toggle)
+
+  const lifelines = [...container.querySelectorAll('.sequence-head-title')].map(item => item.textContent)
+  expect(lifelines).toEqual(['kubelet', 'containerd', 'containerd-shim-runc-v2', 'runc'])
+  expect([...container.querySelectorAll('.dd-actor')].map(item => item.getAttribute('data-treatment'))).toEqual(['input', 'backend', 'focal', 'external'])
+})
+
+it('有状态图的流程可切到状态图，并渲染状态节点与转移标签', async () => {
+  await pickWorkflow('start-pod')
+  const toggle = [...container.querySelectorAll('.view-toggle button')].find(item => item.textContent === '状态图')
+  if (!toggle) throw new Error('状态图切换按钮缺失')
+  await click(toggle)
+
+  expect(container.querySelector('.state-svg')).not.toBeNull()
+  const states = [...container.querySelectorAll('.dd-state')].map(item => item.querySelector('.dd-name')?.textContent)
+  expect(states).toContain('沙箱与网络就绪')
+  expect(states).toContain('拒绝 / 失败')
+  expect(container.querySelector('.dd-start')).not.toBeNull()
+  expect(container.querySelectorAll('.dd-end').length).toBe(2)
+  expect([...container.querySelectorAll('.dd-edge-label .dd-label')].map(item => item.textContent)).toContain('探针通过')
+})
+
+it('点状态图节点展开对应步骤详情', async () => {
+  await pickWorkflow('start-pod')
+  const toggle = [...container.querySelectorAll('.view-toggle button')].find(item => item.textContent === '状态图')
+  if (!toggle) throw new Error('状态图切换按钮缺失')
+  await click(toggle)
+
+  const state = [...container.querySelectorAll('.dd-state')].find(item => item.getAttribute('data-step-ids')?.includes('12b'))
+  if (!state) throw new Error('缺少 12b 对应的状态节点')
+  await click(state)
+
+  const detail = container.querySelector('[aria-label="步骤详情"]')
+  if (!detail) throw new Error('步骤详情缺失')
+  expect(state.getAttribute('aria-pressed')).toBe('true')
+  expect(detail.textContent).toContain('拉取镜像并铺好 rootfs 与 bundle')
+  expect(detail.textContent).toContain('journalctl -u containerd')
 })
 
 it.each([
@@ -204,12 +288,9 @@ it('节点未填症状时隐藏症状段，无版本差异时隐藏版本差异�
   expect(usage.querySelector('.side-version-deltas')).toBeNull()
 })
 
-it('触发工作流时列出该工作流中无架构图卡片的阶段节点，并直链到各自视图', async () => {
+it('触发流程时列出该流程中无架构图卡片的阶段节点，并直链到各自视图', async () => {
   expect(sidePanel().querySelector('.stage-nodes')).toBeNull()
-
-  const workflowButton = [...container.querySelectorAll('button')].find(item => item.textContent === 'Deployment 滚动更新')
-  if (!workflowButton) throw new Error('工作流按钮缺失')
-  await click(workflowButton)
+  await pickWorkflow('deployment-rollout')
 
   const links = [...sidePanel().querySelectorAll('.stage-nodes a')]
   expect(links.map(link => link.querySelector('.stage-node-title')?.textContent)).toEqual(['Deployment', '滚动更新状态推进', 'ReplicaSet'])

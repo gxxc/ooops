@@ -104,6 +104,134 @@ export interface Workflow {
   readonly nodeIds: readonly string[]
   readonly edgeIds: readonly string[]
   readonly steps: readonly string[]
+  readonly sequenceView?: WorkflowSequenceView
+  readonly boundaryView?: WorkflowSequenceView
+  readonly stateView?: WorkflowStateView
+  readonly detailedSteps?: readonly WorkflowStep[]
+  readonly processView?: readonly ProcessBoundary[]
+  readonly stateTransitions?: readonly StateTransition[]
+  readonly derivedConclusions?: readonly DerivedConclusion[]
+  readonly openQuestions?: readonly string[]
+}
+
+export type DiagramTreatment = 'focal' | 'backend' | 'store' | 'external' | 'input' | 'optional'
+
+export interface SequenceLifeline {
+  readonly id: string
+  readonly title: string
+  readonly tag: string
+  readonly sublabel: string
+  readonly treatment: DiagramTreatment
+}
+
+export interface SequenceMessage {
+  readonly id: string
+  readonly from: string
+  readonly to: string
+  readonly label: string
+  readonly stepIds: readonly string[]
+  readonly kind: 'link' | 'call' | 'return' | 'async' | 'headline'
+}
+
+export interface WorkflowSequenceView {
+  readonly overline: string
+  readonly title: string
+  readonly summary: string
+  readonly width: number
+  readonly lifelines: readonly SequenceLifeline[]
+  readonly messages: readonly SequenceMessage[]
+}
+
+export interface StateNode {
+  readonly id: string
+  readonly title: string
+  readonly tag: string
+  readonly sublabel: string
+  readonly treatment: DiagramTreatment
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+  readonly stepIds: readonly string[]
+}
+
+export interface StateEdge {
+  readonly id: string
+  readonly from: string
+  readonly to: string
+  readonly label: string
+  readonly kind: 'solid' | 'dashed'
+  readonly stepIds: readonly string[]
+  readonly points?: readonly (readonly [number, number])[]
+  readonly labelAt?: readonly [number, number]
+  readonly labelSide?: 'above' | 'right'
+  readonly selfLoop?: 'left' | 'right'
+}
+
+export interface WorkflowStateView {
+  readonly overline: string
+  readonly title: string
+  readonly summary: string
+  readonly width: number
+  readonly height: number
+  readonly states: readonly StateNode[]
+  readonly edges: readonly StateEdge[]
+  readonly start: readonly [number, number]
+  readonly ends: readonly (readonly [number, number])[]
+  readonly annotations?: readonly string[]
+}
+
+export const STEP_WEIGHTS = ['主干', '分支'] as const
+export type StepWeight = typeof STEP_WEIGHTS[number]
+
+export const EVIDENCE_KINDS = ['doc', 'src', 'ctd', 'runc', 'calico'] as const
+export type EvidenceKind = typeof EVIDENCE_KINDS[number]
+
+export interface EvidenceRef {
+  readonly kind: EvidenceKind
+  readonly path: string
+  readonly anchor?: string
+  readonly symbol?: string
+  readonly version?: TruthSourceVersion
+  readonly note?: string
+}
+
+export interface WorkflowStep {
+  readonly id: string
+  readonly title: string
+  readonly actor: string
+  readonly entry: string
+  readonly action: string
+  readonly observedState: string
+  readonly evidence: readonly EvidenceRef[]
+  readonly failure: string
+  readonly logLocations: readonly string[]
+  readonly changeImpact?: string
+  readonly weight: StepWeight
+  readonly branchCondition?: string
+  readonly parentStepId?: string
+}
+
+export interface ProcessBoundary {
+  readonly process: string
+  readonly spawnedBy: string
+  readonly logLocation: string
+  readonly failureImpact: string
+  readonly evidence: readonly EvidenceRef[]
+}
+
+export interface StateTransition {
+  readonly stage: string
+  readonly field: string
+  readonly setBy: string
+  readonly evidence: readonly EvidenceRef[]
+}
+
+export interface DerivedConclusion {
+  readonly id: string
+  readonly statement: string
+  readonly value: string
+  readonly evidence: readonly EvidenceRef[]
 }
 
 export interface KnowledgeBase {

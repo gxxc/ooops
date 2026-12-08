@@ -15,3 +15,8 @@ Issue 与 spec 使用 `.scratch/<feature-slug>/` 下的本地 Markdown 管理。
 ### 交付前验证
 
 派发子代理后、改 CSS 或 SVG 后。见 `docs/agents/verification.md`。
+
+### 图表（diagram-design）
+
+- `sequence` 预算放宽：lifeline ≤ 7、消息 ≤ 20，`min-width` = viewBox 宽度，中文标签 ≥ 12px。
+- 其余图型按 skill 默认预算，超限仍拆图。

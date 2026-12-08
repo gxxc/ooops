@@ -1,4 +1,6 @@
 import { SITE_VERSION, type KnowledgeBase } from '../types/knowledge'
+import { startPodWorkflow } from './workflows/start-pod'
+import { startPodSequenceView, startPodBoundaryView, startPodStateView } from './workflows/start-pod-sequence'
 
 export const knowledge: KnowledgeBase = {
   domains: [{
@@ -47,7 +49,7 @@ export const knowledge: KnowledgeBase = {
   }, {
     id: 'kube-controller-manager',
     domainId: 'workload-scheduling',
-    topicId: 'pod-lifecycle',
+        topicId: 'control-plane-overview',
     title: 'kube-controller-manager',
     description: '运行副本与节点等控制循环。',
     layer: 'control-plane',
@@ -639,7 +641,7 @@ export const knowledge: KnowledgeBase = {
   workflows: [{
     id: 'start-pod',
     title: 'kubelet 拉起 Pod',
-    nodeIds: ['kubectl', 'kube-apiserver', 'etcd', 'kube-scheduler', 'kube-controller-manager', 'kubelet', 'container-runtime', 'cni', 'pod'],
+    nodeIds: ['kubectl', 'kube-apiserver', 'etcd', 'kube-scheduler', 'kubelet', 'container-runtime', 'cni', 'pod'],
     edgeIds: ['kubectl-to-apiserver', 'apiserver-to-etcd', 'apiserver-to-scheduler', 'scheduler-to-apiserver', 'apiserver-to-kubelet', 'kubelet-to-runtime', 'runtime-to-pod', 'runtime-to-cni', 'cni-to-pod'],
     steps: [
       'kubectl 把 Pod 清单提交给 API Server；通过认证、授权与准入后，对象以 spec.nodeName 为空的状态写入 etcd。',
@@ -648,6 +650,14 @@ export const knowledge: KnowledgeBase = {
       '容器运行时通过 CNI 配置 Pod 网络；沙箱与网络就绪后 kubelet 置 PodReadyToStartContainers 为 True。',
       '运行时就绪后拉取镜像并启动容器；至少一个主容器运行即进入 Running，探针通过后 Ready 才会被置为 True。',
     ],
+    detailedSteps: startPodWorkflow.detailedSteps,
+    sequenceView: startPodSequenceView,
+    boundaryView: startPodBoundaryView,
+    stateView: startPodStateView,
+    processView: startPodWorkflow.processView,
+    stateTransitions: startPodWorkflow.stateTransitions,
+    derivedConclusions: startPodWorkflow.derivedConclusions,
+    openQuestions: startPodWorkflow.openQuestions,
   }, {
     id: 'deployment-rollout',
     title: 'Deployment 滚动更新',
