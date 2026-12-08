@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ingress 判定链：从规则写入到请求成功 · State Machine</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">State Machine · Lifecycle phase map · Q2 Ingress</p>
+    <h1>Ingress 判定链：从规则写入到请求成功</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="q02-ingress-state-title q02-ingress-state-desc">
+        <title id="q02-ingress-state-title">Ingress 判定链：从规则写入到请求成功</title>
+        <desc id="q02-ingress-state-desc">状态机：一次 example.org/echo 请求依次经过规则写入、IngressClass 生效、入口连通、Host 与 Path 命中、Service 与 EndpointSlice 解析，最后转发到 Pod 并成功响应；路由层未命中落到 404，后端无 Ready Endpoint 落到 503，targetPort 无进程落到 502。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <line x1="280" y1="70" x2="280" y2="96" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+        <line x1="280" y1="160" x2="280" y2="192" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+        <line x1="280" y1="256" x2="280" y2="288" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+        <line x1="280" y1="352" x2="280" y2="384" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+        <line x1="280" y1="448" x2="280" y2="480" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+        <line x1="280" y1="544" x2="280" y2="576" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+
+        <line x1="400" y1="416" x2="760" y2="416" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+        <line x1="400" y1="500" x2="760" y2="500" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+        <path d="M 400,524 L 692,524 Q 700,524 700,532 L 700,592 Q 700,600 708,600 L 760,600" fill="none" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+
+        <rect x="290" y="74" width="100" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="294" y="86" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">kubectl apply</text>
+
+        <rect x="290" y="168" width="124" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="294" y="180" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">watch + class 匹配</text>
+
+        <rect x="290" y="264" width="92" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="294" y="276" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">curl 连接入口</text>
+
+        <rect x="290" y="360" width="124" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="294" y="372" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">Host + Path 匹配</text>
+
+        <rect x="290" y="456" width="152" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="294" y="468" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">backend 解析 Service</text>
+
+        <rect x="290" y="552" width="80" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="294" y="564" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">转发到 Pod</text>
+
+        <rect x="522" y="394" width="116" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="580" y="406" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">Host/Path 未命中</text>
+
+        <rect x="506" y="478" width="128" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="570" y="490" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">无 Ready Endpoint</text>
+
+        <rect x="498" y="530" width="124" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="560" y="542" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">targetPort 无监听</text>
+
+        <circle cx="280" cy="64" r="6" fill="#2d3142"/>
+
+        <rect x="160" y="96" width="240" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="280" y="122" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">规则已写入</text>
+        <text x="280" y="143" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">apiserver → etcd</text>
+
+        <rect x="160" y="192" width="240" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="280" y="218" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">规则已生效</text>
+        <text x="280" y="239" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">IngressClass 匹配 · 载入</text>
+
+        <rect x="160" y="288" width="240" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="280" y="314" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">入口已连通</text>
+        <text x="280" y="335" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">controller Service 可连</text>
+
+        <rect x="160" y="384" width="240" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="280" y="410" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">路由已命中</text>
+        <text x="280" y="431" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Host=example.org · /echo</text>
+
+        <rect x="160" y="480" width="240" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="280" y="506" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">后端已解析</text>
+        <text x="280" y="527" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">port 8080 → targetPort</text>
+
+        <rect x="160" y="576" width="240" height="64" rx="8" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="280" y="602" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">请求成功</text>
+        <text x="280" y="623" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">echoserver 响应 /echo</text>
+
+        <rect x="760" y="384" width="240" height="64" rx="8" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="880" y="410" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">404 Not Found</text>
+        <text x="880" y="431" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">host/path 或 class 未命中</text>
+
+        <rect x="760" y="468" width="240" height="64" rx="8" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="880" y="494" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">503 Service Unavailable</text>
+        <text x="880" y="515" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">EndpointSlice 无 Ready</text>
+
+        <rect x="760" y="568" width="240" height="64" rx="8" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="880" y="594" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">502 Bad Gateway</text>
+        <text x="880" y="615" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" text-anchor="middle">Pod 有 IP，端口无进程</text>
+
+        <text x="40" y="124" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">主链路</text>
+
+        <text x="760" y="372" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">失败终态</text>
+
+        <text x="704" y="112" fill="#4f5d75" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', 'Noto Serif SC', 'Songti SC', 'SimSun', serif">写入前失败：unknown field "pathType" 或资源类型不识别</text>
+        <text x="704" y="134" fill="#4f5d75" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', 'Noto Serif SC', 'Songti SC', 'SimSun', serif">此时尚未进入 controller；pathType 必填</text>
+        <text x="704" y="184" fill="#4f5d75" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', 'Noto Serif SC', 'Songti SC', 'SimSun', serif">入口不通（连接拒绝 / 超时）：先查 controller 的</text>
+        <text x="704" y="206" fill="#4f5d75" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', 'Noto Serif SC', 'Songti SC', 'SimSun', serif">Service、NodePort 与节点防火墙，不是规则问题</text>
+
+        <line x1="40" y1="664" x2="1240" y2="664" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="40" y="680" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="40" y="692" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="62" y="701" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">判定通过</text>
+
+        <rect x="200" y="692" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="222" y="701" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">成功终态</text>
+
+        <rect x="360" y="692" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="382" y="701" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">失败终态</text>
+
+        <line x1="520" y1="697" x2="548" y2="697" stroke="#4f5d75" stroke-width="1" marker-end="url(#arrow)"/>
+        <text x="556" y="701" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">判定迁移</text>
+
+        <line x1="680" y1="697" x2="708" y2="697" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <text x="716" y="701" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">成功响应</text>
+
+        <text x="840" y="701" fill="#5a6580" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', 'Noto Serif SC', 'Songti SC', 'SimSun', serif">斜体边注：不在主链上的前置失败</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
